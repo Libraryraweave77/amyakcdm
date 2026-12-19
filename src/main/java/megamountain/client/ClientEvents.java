@@ -324,6 +324,12 @@ public class ClientEvents {
 
    @SubscribeEvent
    public void onFog(RenderFog event) {
+      this.fog(event);
+      Light.fogNear = event.getNearPlaneDistance();
+      Light.fogFar = event.getFarPlaneDistance();
+   }
+
+   private void fog(RenderFog event) {
       // once the mountain's air is present it decides the view; the coarse storm fog only covers the way in and out
       float murk = Settings.fog() ? Air.murk : 0.0F;
       float f = ClientState.fog * (1.0F - (Settings.fog() ? Air.presence : 0.0F));
@@ -378,6 +384,8 @@ public class ClientEvents {
          event.setGreen(Mth.lerp(white, Mth.lerp(f, event.getGreen(), 0.84F * day), 0.95F * day));
          event.setBlue(Mth.lerp(white, Mth.lerp(f, event.getBlue(), 0.9F * day), 0.97F * day));
       }
+
+      Light.fog.set(event.getRed(), event.getGreen(), event.getBlue());
    }
 
    @SubscribeEvent

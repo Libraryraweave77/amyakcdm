@@ -27,6 +27,10 @@ public final class Light {
    /** Colour of cloud lit from above and of its underside. */
    public static final Vector3f top = new Vector3f(1.0F, 1.0F, 1.0F);
    public static final Vector3f under = new Vector3f(0.7F, 0.72F, 0.76F);
+   /** The fog colour of the last frame: what distance fades to. */
+   public static final Vector3f fog = new Vector3f(0.7F, 0.8F, 1.0F);
+   public static float fogNear;
+   public static float fogFar = 1.0E6F;
 
    private Light() {
    }

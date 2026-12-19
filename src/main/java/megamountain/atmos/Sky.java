@@ -154,7 +154,7 @@ public final class Sky {
    public float tempAt(double y) {
       float low = (float)Math.min(y, (double)this.snowline) - 63.0F;
       float high = (float)Math.max(0.0, y - (double)this.snowline);
-      float lapse = 10.0F / Math.max(60.0F, (float)this.snowline - 63.0F);
+      float lapse = 14.0F / Math.max(60.0F, (float)this.snowline - 63.0F);
       return this.temp - low * lapse - high * 0.028F;
    }
 

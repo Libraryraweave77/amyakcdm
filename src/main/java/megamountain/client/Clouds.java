@@ -115,14 +115,23 @@ final class Clouds {
          bv -= Math.floor(bv);
          float step = range * 2.0F / (float)CELLS;
          float dy = (float)((double)y - cam.y);
+         // a deck too far above or below to be drawn at all is drawn at the limit of sight instead, in the same order
+         float reach = Minecraft.getInstance().gameRenderer.getDepthFar() * 0.42F;
+         if (Math.abs(dy) > reach) {
+            dy = Math.signum(dy) * (reach + (Math.abs(dy) - reach) * 0.04F);
+         }
 
          for (int i = 0; i < CELLS; i++) {
             for (int j = 0; j < CELLS; j++) {
                for (int k = 0; k < 4; k++) {
                   float x = -range + (float)(i + (k == 1 || k == 2 ? 1 : 0)) * step;
                   float z = -range + (float)(j + (k >= 2 ? 1 : 0)) * step;
-                  float fade = smooth((1.0F - (float)Math.sqrt((double)(x * x + z * z)) / range) * 2.2F);
-                  bb.addVertex(x, dy, z).setUv((float)(bu + (double)(x / scaleU)), (float)(bv + (double)(z / scaleV))).setColor(color.x, color.y, color.z, alpha * fade);
+                  float d = Math.min(1.0F, (float)Math.sqrt((double)(x * x + z * z)) / range);
+                  float fade = smooth((1.0F - d) * 1.5F);
+                  // far cloud takes the colour of the air in front of it, so the deck has no edge
+                  float dist = (float)Math.sqrt((double)(x * x + z * z + dy * dy));
+                  float air = Math.max(d * d * 0.85F, 0.55F * Mth.clamp((dist - Light.fogNear) / Math.max(1.0F, Light.fogFar - Light.fogNear), 0.0F, 1.0F));
+                  bb.addVertex(x, dy, z).setUv((float)(bu + (double)(x / scaleU)), (float)(bv + (double)(z / scaleV))).setColor(Mth.lerp(air, color.x, Light.fog.x), Mth.lerp(air, color.y, Light.fog.y), Mth.lerp(air, color.z, Light.fog.z), alpha * fade);
                }
             }
          }

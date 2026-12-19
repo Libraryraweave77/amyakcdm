@@ -4,7 +4,7 @@ license="MIT"
 
 [[mods]]
 modId="megamountain"
-version="1.15.1"
+version="1.16.0"
 displayName="Mega Mountains"
 enumExtensions="META-INF/enumextensions.json"
 description='''

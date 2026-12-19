@@ -100,7 +100,7 @@ final class Lens {
             + (1.0F - Mth.clamp(ClientState.stamina / 100.0F, 0.0F, 1.0F)) * 0.5F;
          // air moving over the lens carries the damp off; standing still out of the wind is how goggles fog
          float vent = 0.05F + wind * 0.9F + speed * 2.2F;
-         fog += work * cold * (0.4F + 0.6F * damp) * 0.011F - fog * vent * 0.022F;
+         fog += work * cold * (0.4F + 0.6F * damp) * 0.0018F - fog * vent * 0.012F;
          if (wasExposed && !out && temp < 0.0F) {
             // stepping out of the cold into still air
             fog += 0.3F;
@@ -123,7 +123,7 @@ final class Lens {
          // which side of the face the wind is on: wind from the wearer's right drives things left across the lens
          windSide += ((float)(look.x * (double)wz - look.z * (double)wx) * wind - windSide) * 0.1F;
          if (falling > 0.0F && kind != Sky.RAIN) {
-            snow += falling * (0.25F + 0.75F * into * wind) * (kind == Sky.SNOW ? 0.0045F : 0.002F);
+            snow += falling * (0.25F + 0.75F * into * wind) * (kind == Sky.SNOW ? 0.0026F : 0.0012F);
          }
 
          float melt = temp > 0.5F ? Math.min(snow, 0.004F) : 0.0F;
@@ -228,8 +228,8 @@ final class Lens {
                float rim = smooth((d - 0.55F) / 0.4F) * smooth((1.0F - d) / 0.12F);
                float spark = smooth(1.0F - (float)Math.hypot((double)(dx + 0.3F), (double)(dy - 0.35F)) / 0.4F);
                float shade = rim * (dy < 0.0F ? 0.25F : 0.8F);
-               int v = (int)(Mth.clamp(shade * 0.6F + spark, 0.0F, 1.0F) * 255.0F);
-               int a = (int)(Mth.clamp(rim * 0.55F + spark * 0.8F + (d < 1.0F ? 0.06F : 0.0F), 0.0F, 1.0F) * 255.0F);
+               int v = (int)(Mth.clamp(0.72F + shade * 0.1F + spark, 0.0F, 1.0F) * 255.0F);
+               int a = (int)(Mth.clamp(rim * 0.3F + spark * 0.8F + (d < 1.0F ? 0.05F : 0.0F), 0.0F, 1.0F) * 255.0F);
                drop.setPixelRGBA(x, y, a << 24 | v << 16 | v << 8 | v);
             }
          }
@@ -253,11 +253,11 @@ final class Lens {
                // 0 in the middle of the view, 1 at the frame
                float e = Math.max(Math.max(Math.abs(nx), Math.abs(ny)), (float)Math.sqrt((double)(nx * nx + ny * ny)) * 0.8F);
                // fog creeps in from the frame, where the lens is coldest; the middle goes last
-               float fa = smooth((fog * 1.3F - (1.0F - e) * 0.95F + (coarse[i] - 0.5F) * 0.3F) / 0.4F) * 0.6F;
-               float ra = smooth((frost * 1.35F - (1.0F - e) + (fine[i] - 0.6F) * 0.7F) / 0.18F) * 0.85F;
+               float fa = smooth((fog * 1.45F - (1.0F - e) * 0.95F - 0.18F + (coarse[i] - 0.5F) * 0.3F) / 0.4F) * 0.6F;
+               float ra = smooth((frost * 1.6F - (1.0F - e) - 0.3F + (fine[i] - 0.6F) * 0.7F) / 0.18F) * 0.85F;
                // snow packs on from below and from the edge
                float bed = Math.max(e, 0.35F + (ny + 1.0F) * 0.3F);
-               float sa = smooth((snow * 1.25F - (1.0F - bed) * 1.1F + (coarse[i] - 0.5F) * 0.45F) / 0.12F) * 0.96F;
+               float sa = smooth((snow * 1.5F - (1.0F - bed) * 1.1F - 0.25F + (coarse[i] - 0.5F) * 0.45F) / 0.12F) * 0.96F;
                float a = fa;
                float cr = 0.84F;
                float cg = 0.89F;
@@ -296,7 +296,7 @@ final class Lens {
          int w = g.guiWidth();
          int h = g.guiHeight();
          // what lies on the lens is lit by the day like everything else
-         float lit = 0.3F + 0.7F * Math.max(Light.day, 0.25F * Light.moon);
+         float lit = 0.55F + 0.45F * Math.max(Light.day, 0.25F * Light.moon);
          RenderSystem.enableBlend();
          g.setColor(lit, lit, lit, 1.0F);
          g.blit(id, 0, 0, w, h, 0.0F, 0.0F, W, H, W, H);

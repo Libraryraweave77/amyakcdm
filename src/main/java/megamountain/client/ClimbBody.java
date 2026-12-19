@@ -50,6 +50,7 @@ public final class ClimbBody {
          if (dir != null && !p.onGround()) {
             ClimbBody.State s = STATES.computeIfAbsent(p.getId(), k -> new ClimbBody.State());
             s.seen = now;
+            s.feet.drop = 0.2;
             TeamAnim.step(level, p, new Vec3((double)dir.getStepX(), 0.0, (double)dir.getStepZ()), s.feet);
             Anchor[] g = Climbing.grips(p);
             float want = 0.0F;

@@ -120,12 +120,12 @@ public final class TeamAnim {
          double side = leg == 1 ? 0.12 : -0.12;
          Vec3 hip = new Vec3(p.getX() + right.x * side, p.getY() + 0.72, p.getZ() + right.z * side);
          Vec3 foot = f.at[leg];
-         boolean spent = foot == null || hip.y - foot.y > 0.7 || foot.y > hip.y - 0.15 || Math.hypot(foot.x - hip.x, foot.z - hip.z) > 0.72;
+         boolean spent = foot == null || hip.y - foot.y > 0.7 + f.drop || foot.y > hip.y - 0.15 || Math.hypot(foot.x - hip.x, foot.z - hip.z) > 0.72;
          boolean free = f.age - f.moved[1 - leg] >= 3 || f.at[1 - leg] == null;
          if (spent && free && f.age - f.moved[leg] >= 3) {
-            Vec3 next = hold(level, p, hip, face, hip.y - (leg == 0 ? 0.44 : 0.36));
+            Vec3 next = hold(level, p, hip, face, hip.y - (leg == 0 ? 0.44 : 0.36) - f.drop);
             if (next == null) {
-               next = hold(level, p, hip, face, hip.y - 0.62);
+               next = hold(level, p, hip, face, hip.y - 0.62 - f.drop * 0.5);
             }
 
             if (next != null || foot != null) {
@@ -255,5 +255,7 @@ public final class TeamAnim {
       final int[] moved = new int[]{-100, -100};
       Vec3 out = Vec3.ZERO;
       int age;
+      /** Extra depth below the hips at which footholds are looked for; a climber stands lower on the feet than someone being hauled. */
+      double drop;
    }
 }
