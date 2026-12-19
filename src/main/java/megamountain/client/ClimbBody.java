@@ -27,6 +27,7 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class ClimbBody {
    private static final Map<Integer, ClimbBody.State> STATES = new HashMap<>();
+   private static final int HOLDS = 8;
    private static int now;
    private static float frame;
    private static float frameO;
@@ -42,6 +43,64 @@ public final class ClimbBody {
       return Climbing.wall(p) != null && !p.onGround();
    }
 
+   /** Whether a foot can stand on a point from where the hips are: below them, and within a leg's length. */
+   private static boolean reaches(Vec3 hip, Vec3 at) {
+      double down = hip.y - at.y;
+      return down >= 0.2 && down <= 0.95 && Math.hypot(at.x - hip.x, at.z - hip.z) <= 0.7;
+   }
+
+   /**
+    * Feet follow hands. A foot that has to move goes to the highest hold a hand has left that it can reach; only when
+    * there is none does it look for a place on the bare wall.
+    */
+   private static void step(ClientLevel level, Player p, Direction dir, ClimbBody.State s) {
+      TeamAnim.Feet f = s.feet;
+      Vec3 face = new Vec3((double)dir.getStepX(), 0.0, (double)dir.getStepZ());
+      f.age++;
+      f.out = face.scale(-0.14);
+      Vec3 right = new Vec3(-face.z, 0.0, face.x);
+
+      for (int leg = 0; leg < 2; leg++) {
+         double side = leg == 1 ? 0.12 : -0.12;
+         Vec3 hip = new Vec3(p.getX() + right.x * side, p.getY() + 0.72, p.getZ() + right.z * side);
+         Vec3 foot = f.at[leg];
+         Vec3 other = f.at[1 - leg];
+         boolean free = f.age - f.moved[1 - leg] >= 3 || other == null;
+         if ((foot == null || !reaches(hip, foot)) && free && f.age - f.moved[leg] >= 3) {
+            Vec3 next = null;
+
+            for (int i = 0; i < HOLDS; i++) {
+               Vec3 h = s.holds[i];
+               if (h != null && reaches(hip, h) && (other == null || other.distanceToSqr(h) > 0.01) && (next == null || h.y > next.y)) {
+                  boolean held = false;
+
+                  for (int arm = 0; arm < 2; arm++) {
+                     held |= s.grip[arm] != null && s.grip[arm].point().distanceToSqr(h) < 0.04;
+                  }
+
+                  if (!held) {
+                     next = h;
+                  }
+               }
+            }
+
+            if (next == null) {
+               next = TeamAnim.hold(level, p, hip, face, hip.y - (leg == 0 ? 0.64 : 0.56));
+            }
+
+            if (next == null) {
+               next = TeamAnim.hold(level, p, hip, face, hip.y - 0.82);
+            }
+
+            if (next != null || foot != null) {
+               f.from[leg] = foot;
+               f.at[leg] = next;
+               f.moved[leg] = f.age;
+            }
+         }
+      }
+   }
+
    static void tick(Minecraft mc, ClientLevel level) {
       now++;
 
@@ -50,8 +109,6 @@ public final class ClimbBody {
          if (dir != null && !p.onGround()) {
             ClimbBody.State s = STATES.computeIfAbsent(p.getId(), k -> new ClimbBody.State());
             s.seen = now;
-            s.feet.drop = 0.2;
-            TeamAnim.step(level, p, new Vec3((double)dir.getStepX(), 0.0, (double)dir.getStepZ()), s.feet);
             Anchor[] g = Climbing.grips(p);
             float want = 0.0F;
 
@@ -59,6 +116,12 @@ public final class ClimbBody {
                Anchor a = g == null ? null : g[arm];
                if (!Objects.equals(a, s.grip[arm])) {
                   // a hand has let go or caught: it travels from where it was
+                  if (s.grip[arm] != null) {
+                     // what a hand has just left is where a foot will go: a little out from the rock, under the sole
+                     Direction out = s.grip[arm].face();
+                     s.holds[s.nextHold++ % HOLDS] = s.grip[arm].point().add((double)out.getStepX() * 0.06, 0.0, (double)out.getStepZ() * 0.06);
+                  }
+
                   s.handFrom[arm] = s.grip[arm] != null ? s.grip[arm].point() : Climbing.rest(p, arm);
                   s.handAt[arm] = p.tickCount;
                   s.grip[arm] = a;
@@ -69,6 +132,7 @@ public final class ClimbBody {
                want += moving ? (arm == 0 ? 1.0F : -1.0F) : 0.0F;
             }
 
+            step(level, p, dir, s);
             // and off a foot that is stepping
             for (int leg = 0; leg < 2; leg++) {
                if (s.feet.age - s.feet.moved[leg] < 3) {
@@ -125,7 +189,7 @@ public final class ClimbBody {
                Vec3 at = TeamAnim.foot(s.feet, leg, partial);
                if (at != null) {
                   // a leg is one straight piece: shortening it reads as a bent knee and keeps the foot on its hold
-                  TeamAnim.aim(part, p, at, partial, 1.0F, 0.75F, 0.5F, 1.12F);
+                  TeamAnim.aim(part, p, at, partial, 1.0F, 0.75F, 0.5F, 1.3F);
                   part.yRot = Mth.clamp(Mth.wrapDegrees(part.yRot * (180.0F / (float)Math.PI)), -50.0F, 50.0F) * (float) (Math.PI / 180.0);
                } else {
                   // nothing to stand on: the legs hang and swing a little
@@ -148,6 +212,9 @@ public final class ClimbBody {
       final Anchor[] grip = new Anchor[2];
       final Vec3[] handFrom = new Vec3[2];
       final int[] handAt = new int[]{-100, -100};
+      /** Where hands have been, newest last written: the places feet prefer. */
+      final Vec3[] holds = new Vec3[HOLDS];
+      int nextHold;
       float lean;
       float leanO;
       int seen;

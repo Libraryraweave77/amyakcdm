@@ -100,7 +100,7 @@ final class Lens {
             + (1.0F - Mth.clamp(ClientState.stamina / 100.0F, 0.0F, 1.0F)) * 0.5F;
          // air moving over the lens carries the damp off; standing still out of the wind is how goggles fog
          float vent = 0.05F + wind * 0.9F + speed * 2.2F;
-         fog += work * cold * (0.4F + 0.6F * damp) * 0.0018F - fog * vent * 0.012F;
+         fog += work * cold * (0.4F + 0.6F * damp) * 0.0011F - fog * vent * 0.012F;
          if (wasExposed && !out && temp < 0.0F) {
             // stepping out of the cold into still air
             fog += 0.3F;
@@ -108,13 +108,16 @@ final class Lens {
 
          wasExposed = out;
          if (temp < -9.0F) {
-            float feed = fog * 0.8F + snow * 0.5F + (mountain ? Air.cloud * 0.6F : 0.0F);
-            float grow = feed * Mth.clamp(-temp / 25.0F, 0.2F, 1.0F) * 0.0022F;
+            float feed = Math.max(0.0F, fog - 0.3F) * 0.8F + snow * 0.5F + (mountain ? Air.cloud * 0.6F : 0.0F);
+            float grow = feed * Mth.clamp(-temp / 25.0F, 0.2F, 1.0F) * 0.0016F;
             frost += grow;
             fog -= grow * 0.6F;
          } else if (temp > -2.0F) {
             frost -= 0.004F;
          }
+
+         // rime needs feeding: in dry air it slowly goes again, and only a damp lens keeps it
+         frost -= 0.0007F * (1.0F - damp);
 
          Vec3 look = player.getViewVector(1.0F);
          float wx = mountain ? Mth.cos(Air.sky.windAngle) : 0.0F;

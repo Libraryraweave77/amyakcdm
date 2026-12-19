@@ -53,6 +53,10 @@ public final class Config {
          "The only dimension in which mountain weather runs. Mountains generate in the overworld."
       )
       .define("weatherDimension", "minecraft:overworld");
+   public static final IntValue PITON_RELEASE = B.comment(
+         "The rope unclips itself from a Piton once the climber's feet are this many blocks above it, so the next Piton or the partner takes over. 0 keeps it clipped."
+      )
+      .defineInRange("pitonReleaseHeight", 3, 0, 40);
    public static final ModConfigSpec SPEC = B.build();
    private static final Mountains.Params DEFAULT = new Mountains.Params(0.65, 800, 1450, true);
 

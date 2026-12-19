@@ -518,5 +518,7 @@
   "megamountain.configuration.cloudSheets": "Cloud sheets",
   "megamountain.configuration.cloudRange": "Cloud range",
   "megamountain.configuration.skyDetail": "Sky detail",
-  "megamountain.configuration.maxParticlesPerTick": "Particles per tick limit"
+  "megamountain.configuration.maxParticlesPerTick": "Particles per tick limit",
+  "message.megamountain.unclipped": "Unclipped - the piton is too far below to hold you",
+  "megamountain.configuration.pitonReleaseHeight": "Piton release height"
 }

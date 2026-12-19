@@ -14,6 +14,16 @@ Requires JDK 21.
 
 A built jar of the current version is kept in `dist/`.
 
+## Rope and climbing (1.16.1)
+
+- The rope unclips itself from a Piton once the climber's feet are `pitonReleaseHeight` blocks above it (server
+  config, default 3, 0 turns it off); with no Piton left it runs to the partner again.
+- Changing what holds the rope (Piton to partner, or a new partner) measures the rope afresh instead of pulling the
+  climber to the old length, and the end of the partner rope also stops a climber on the wall or clipped to a Piton,
+  so a team no longer drifts far enough apart to come untied.
+- In third person a climber's feet step onto the holds their hands have left.
+- `tools/icon.py` regenerates the mod icon (`megamountain.png`).
+
 ## Atmosphere (1.16.0)
 
 - `megamountain.atmos.Sky` is the weather model: a pure function of the mountain, the clock and (optionally) vanilla

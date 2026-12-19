@@ -150,6 +150,19 @@ public final class Belay {
          }
       }
 
+      // a piton left well below protects nothing and only keeps the rope away from the partner: let go of it
+      int release = Config.SPEC.isLoaded() ? Config.PITON_RELEASE.get() : 3;
+      if (release > 0 && p.tickCount % 5 == 0 && s.hung == 0 && !Falls.sliding(p)) {
+         List<BlockPos> chain = chain(p);
+         if (chain.removeIf(pos -> p.getY() >= (double)(pos.getY() + release) && p.level().getBlockState(pos).is(ModBlocks.PITON.get()))) {
+            store(p, chain);
+            s.sentBelay = hasRope(p) ? chain.hashCode() : 0;
+            sync(p);
+            p.level().playSound(null, p.blockPosition(), ModSounds.ROPE_UNCOIL.get(), SoundSource.PLAYERS, 0.5F, 1.4F);
+            p.displayClientMessage(Component.translatable("message.megamountain.unclipped").withStyle(ChatFormatting.YELLOW), true);
+         }
+      }
+
       if (p.tickCount % 10 == 0) {
          List<BlockPos> chain = chain(p);
          if (!chain.isEmpty()) {
@@ -228,9 +241,16 @@ public final class Belay {
       List<BlockPos> chain = ClientState.belay.get(p.getId());
       if (chain != null && !chain.isEmpty()) {
          ClientState.ropeEnd = false;
+         ClientState.ropeMate = null;
          BlockPos top = chain.get(0);
          Vec3 a = point(top);
          Vec3 w = waist(p);
+         // clipped to the rock, the rope still runs to the partner and is no longer than it was
+         Integer id = ClientState.team.get(p.getId());
+         if (id != null && p.level().getEntity(id) instanceof Player mate && mate.isAlive()) {
+            leash(p, waist(mate), w);
+         }
+
          boolean changed = !top.equals(ClientState.ropeTop);
          boolean ripped = changed && ClientState.ropeTop != null && ClientState.hung;
          if (ripped) {
@@ -271,33 +291,71 @@ public final class Belay {
       if (id != null && p.level().getEntity(id) instanceof Player mate && mate.isAlive()) {
          Vec3 a = waist(mate);
          Vec3 w = waist(p);
+         if (!id.equals(ClientState.ropeMate)) {
+            // the rope has just come onto this partner (tied in, or unclipped from a piton): the length measured to
+            // whatever held it before means nothing here, and using it would throw the climber across the gap
+            ClientState.ropeMate = id;
+            ClientState.ropeLen = Math.min(40.0, w.distanceTo(a) + 1.0);
+            ClientState.hung = false;
+         }
+
          boolean braced = mate.onGround() || Climbing.hands(mate) > 0;
          if (!secure(p) && braced) {
             return ClientState.ropeLen <= 40.0 && w.distanceTo(a) <= 41.0 && taut(p, a, w, jump, 0.09);
          } else {
-            double out = w.distanceTo(a);
-            ClientState.ropeEnd = out > 39.0;
-            double flat = Math.hypot(w.x - a.x, w.z - a.z);
-            if (out > 40.0 && flat > 0.01 && (p.onGround() || p.isInWater()) && !p.isSpectator() && !p.isPassenger()) {
-               double ax = (w.x - a.x) / flat;
-               double az = (w.z - a.z) / flat;
-               Vec3 v = p.getDeltaMovement();
-               double pull = Math.max(0.0, v.x * ax + v.z * az) + Math.min(0.35, (out - 40.0) * 0.6);
-               p.setDeltaMovement(v.x - ax * pull, v.y, v.z - az * pull);
-            }
-
+            double out = leash(p, a, w);
             ClientState.ropeLen = Math.min(40.0, out + 1.0);
             ClientState.hung = false;
             return false;
          }
       } else {
          ClientState.ropeEnd = false;
+         ClientState.ropeMate = null;
          ClientState.hung = false;
          return false;
       }
    }
 
+   /**
+    * The end of the rope to the partner stops a climber going further out, on foot or on the wall, so the team is never
+    * pulled far enough apart to come untied. Returns the rope paid out.
+    */
+   private static double leash(Player p, Vec3 a, Vec3 w) {
+      double out = w.distanceTo(a);
+      ClientState.ropeEnd = out > 39.0;
+      if (out > 40.0 && !p.isSpectator() && !p.isPassenger()) {
+         Vec3 v = p.getDeltaMovement();
+         double flat = Math.hypot(w.x - a.x, w.z - a.z);
+         if (p.onGround() || p.isInWater()) {
+            if (flat > 0.01) {
+               double ax = (w.x - a.x) / flat;
+               double az = (w.z - a.z) / flat;
+               double pull = Math.max(0.0, v.x * ax + v.z * az) + Math.min(0.35, (out - 40.0) * 0.6);
+               p.setDeltaMovement(v.x - ax * pull, v.y, v.z - az * pull);
+            }
+         } else if (Climbing.hands(p) > 0) {
+            Vec3 dir = w.subtract(a).scale(1.0 / out);
+            double away = v.dot(dir);
+            if (away > 0.0) {
+               p.setDeltaMovement(v.subtract(dir.scale(away)));
+            }
+         }
+      }
+
+      return out;
+   }
+
    private static boolean taut(Player p, Vec3 a, Vec3 w, boolean jump, double haul) {
+      double out = w.distanceTo(a);
+      if (out > ClientState.ropeLen + 1.5) {
+         // already far past the end of the rope: the anchor moved or was swapped under us. Pay out, never snap back
+         ClientState.ropeLen = out;
+         if (out > 40.0) {
+            ClientState.hung = false;
+            return false;
+         }
+      }
+
       Vec3 v = p.getDeltaMovement();
       Vec3 next = w.add(v);
       if (next.distanceTo(a) <= ClientState.ropeLen) {

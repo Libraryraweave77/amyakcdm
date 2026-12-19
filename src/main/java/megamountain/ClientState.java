@@ -34,6 +34,8 @@ public final class ClientState {
    public static BlockPos ropeTop;
    public static double ropeLen;
    public static boolean hung;
+   /** The partner the rope length was last measured to; null while clipped to a piton or untied. */
+   public static Integer ropeMate;
    public static boolean ropeEnd;
    public static final Map<Anchor, Long> broken = new ConcurrentHashMap<>();
    public static final Set<Integer> packs = ConcurrentHashMap.newKeySet();
@@ -217,6 +219,7 @@ public final class ClientState {
       packs.clear();
       load = 0.0F;
       ropeTop = null;
+      ropeMate = null;
       hung = false;
    }
 

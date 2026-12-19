@@ -4,8 +4,10 @@ license="MIT"
 
 [[mods]]
 modId="megamountain"
-version="1.16.0"
+version="1.16.1"
 displayName="Mega Mountains"
+logoFile="megamountain.png"
+logoBlur=false
 enumExtensions="META-INF/enumextensions.json"
 description='''
 Colossal expedition mountains that tower far above the vanilla height limit: one distinct summit,
