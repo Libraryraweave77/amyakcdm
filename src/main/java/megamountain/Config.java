@@ -57,6 +57,10 @@ public final class Config {
          "The rope unclips itself from a Piton once the climber's feet are this many blocks above it, so the next Piton or the partner takes over. 0 keeps it clipped."
       )
       .defineInRange("pitonReleaseHeight", 3, 0, 40);
+   public static final IntValue RADIO_RANGE = B.comment(
+         "How far, in blocks, a walkie-talkie carries with nothing in the way. Mountain between two sets and bad weather shorten it. Voice needs Simple Voice Chat."
+      )
+      .defineInRange("radioRange", 1000, 50, 10000);
    public static final ModConfigSpec SPEC = B.build();
    private static final Mountains.Params DEFAULT = new Mountains.Params(0.65, 800, 1450, true);
 

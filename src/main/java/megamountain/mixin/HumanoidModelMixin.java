@@ -19,5 +19,6 @@ public abstract class HumanoidModelMixin {
    ) {
       TeamAnim.pose((HumanoidModel<?>)(Object)this, entity);
       megamountain.client.ClimbBody.pose((HumanoidModel<?>)(Object)this, entity);
+      megamountain.client.FallFx.pose((HumanoidModel<?>)(Object)this, entity, ageInTicks);
    }
 }

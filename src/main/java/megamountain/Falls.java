@@ -63,26 +63,12 @@ public final class Falls {
    private static final double[] HEELS = new double[]{0.0, 0.004, 0.01, 0.004, 0.0, 0.004};
    private static final float[] ABRASION = new float[]{1.0F, 0.3F, 0.0F, 2.0F, 2.5F, 1.5F};
    private static final float[] LANDING = new float[]{1.0F, 0.6F, 0.35F, 0.9F, 1.2F, 1.0F};
-   private static final String[] SAVED = new String[]{"hurt_leg", "hurt_arm", "hurt_head"};
-   private static final String[] INJURED = new String[]{
-      "message.megamountain.injury_leg", "message.megamountain.injury_arm", "message.megamountain.injury_head"
-   };
-   private static final String[] HEALED = new String[]{
-      "message.megamountain.healed_leg", "message.megamountain.healed_arm", "message.megamountain.healed_head"
-   };
-   private static final ResourceLocation LIMP = ResourceLocation.fromNamespaceAndPath("megamountain", "leg_injury");
    private static final WeakHashMap<ServerPlayer, Falls.Fall> FALLS = new WeakHashMap<>();
 
    static Falls.Fall of(ServerPlayer p) {
       Falls.Fall f = FALLS.computeIfAbsent(p, k -> new Falls.Fall());
       if (!f.loaded) {
-         CompoundTag t = MountainEvents.saved(p);
-
-         for (int i = 0; i < 3; i++) {
-            f.hurt[i] = t.getFloat(SAVED[i]);
-         }
-
-         f.aided = t.getInt("aided");
+         Injuries.load(f.body, MountainEvents.saved(p));
          f.x = f.secX = p.getX();
          f.z = f.secZ = p.getZ();
          f.loaded = true;
@@ -343,24 +329,12 @@ public final class Falls {
    }
 
    static boolean tend(ServerPlayer p) {
-      Falls.Fall f = of(p);
-      boolean any = false;
+      return Injuries.treat(p, of(p).body, false);
+   }
 
-      for (int i = 0; i < 3; i++) {
-         if (f.hurt[i] > 0.0F && (f.aided & 1 << i) == 0) {
-            f.hurt[i] = f.hurt[i] * 0.6F;
-            f.aided |= 1 << i;
-            any = true;
-         }
-      }
-
-      if (any) {
-         MountainEvents.saved(p).putInt("aided", f.aided);
-         f.sent = -1;
-         apply(p, f);
-      }
-
-      return any;
+   /** A first aid kit used on oneself. */
+   static boolean firstAid(ServerPlayer p) {
+      return Injuries.treat(p, of(p).body, true);
    }
 
    static boolean sliding(Player p) {
@@ -418,8 +392,11 @@ public final class Falls {
                            0.9F
                         );
                      if (lost > 0.45F) {
-                        injure(p, f, r.nextBoolean() ? 0 : 1, (double)((lost - 0.35F) * 0.9F * harm), 150.0F + lost * 200.0F);
-                        injure(p, f, 2, (double)((lost - 0.45F) * 0.8F * harm * (helmet ? 0.3F : 1.0F)), 80.0F + lost * 80.0F);
+                        // thrown against something mid-slide, the body arrives any way up
+                        Injuries.hit(p, f.body, r.nextBoolean() ? Injuries.LEGS : Injuries.ARMS, (double)((lost - 0.35F) * 0.9F * harm), (double)lost * 0.8);
+                        Injuries.hit(p, f.body, Injuries.CHEST, (double)((lost - 0.5F) * 0.7F * harm), (double)lost * 0.7);
+                        Injuries.hit(p, f.body, Injuries.HEAD, (double)((lost - 0.45F) * 0.8F * harm * (helmet ? 0.3F : 1.0F)), (double)lost * 0.75);
+                        Injuries.cut(p, f.body, ABRASION[kind(support(p.level(), p))] * lost * 12.0F);
                      }
 
                      hurt(p, (lost - 0.15F) * 10.0F * harm * (helmet ? 0.8F : 1.0F));
@@ -429,66 +406,26 @@ public final class Falls {
       }
    }
 
-   static void injure(ServerPlayer p, Falls.Fall f, int part, double chance, float seconds) {
-      if (on() && !p.isCreative() && !p.isSpectator() && !(p.getRandom().nextDouble() >= chance)) {
-         f.hurt[part] = Math.min(900.0F, f.hurt[part] > 0.0F ? Math.max(f.hurt[part], seconds) + 60.0F : seconds);
-         p.displayClientMessage(Component.translatable(INJURED[part]).withStyle(ChatFormatting.RED), false);
-         Logbook.count(p, "injuries");
-         if (part == 2) {
-            p.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 160, 0, false, false, false));
-         }
-
-         apply(p, f);
-      }
-   }
-
    static void hardCatch(ServerPlayer p, float speed) {
       if (speed > 1.2F) {
          Falls.Fall f = of(p);
          Logbook.count(p, "falls");
          float harm = Config.harm();
          boolean helmet = ModItems.isHelmet(p.getItemBySlot(EquipmentSlot.HEAD));
-         injure(p, f, p.getRandom().nextInt(3) == 0 ? 0 : 1, (double)((speed - 1.1F) * 0.5F * harm), 120.0F + speed * 60.0F);
-         injure(p, f, 2, (double)((speed - 1.3F) * 0.4F * harm * (helmet ? 0.3F : 1.0F)), 60.0F + speed * 40.0F);
+         // the rope stops the fall through the harness: ribs and back, or a limb swung into the wall
+         double force = (double)(speed - 1.0F) * 0.45;
+         Injuries.hit(p, f.body, p.getRandom().nextInt(3) == 0 ? Injuries.LEGS : Injuries.ARMS, (double)((speed - 1.1F) * 0.5F * harm), force);
+         Injuries.hit(p, f.body, Injuries.CHEST, (double)((speed - 1.2F) * 0.45F * harm), force);
+         Injuries.hit(p, f.body, Injuries.HEAD, (double)((speed - 1.3F) * 0.4F * harm * (helmet ? 0.3F : 1.0F)), force);
       }
    }
 
    static float strain(ServerPlayer p) {
-      return of(p).hurt[1] > 0.0F ? 1.5F : 1.0F;
+      return Injuries.strain(of(p).body);
    }
 
    static float cap(ServerPlayer p) {
-      return of(p).hurt[1] > 0.0F ? 75.0F : 100.0F;
-   }
-
-   private static void modify(ServerPlayer p, Holder<Attribute> attribute, double amount) {
-      AttributeInstance a = p.getAttribute(attribute);
-      if (a != null) {
-         AttributeModifier now = a.getModifier(LIMP);
-         if (amount == 0.0) {
-            if (now != null) {
-               a.removeModifier(LIMP);
-            }
-         } else if (now == null || now.amount() != amount) {
-            a.addOrUpdateTransientModifier(new AttributeModifier(LIMP, amount, Operation.ADD_MULTIPLIED_TOTAL));
-         }
-      }
-   }
-
-   private static void apply(ServerPlayer p, Falls.Fall f) {
-      boolean leg = f.hurt[0] > 0.0F;
-      modify(p, Attributes.MOVEMENT_SPEED, leg ? (Team.supported(p) ? -0.08 : -0.2) : 0.0);
-      modify(p, Attributes.JUMP_STRENGTH, leg ? -0.06 : 0.0);
-      int sig = Mth.ceil(f.hurt[0]) * 961 + Mth.ceil(f.hurt[1]) * 31 + Mth.ceil(f.hurt[2]);
-      if (sig != f.sent) {
-         f.sent = sig;
-         PacketDistributor.sendToPlayer(p, new Net.Injuries(Mth.ceil(f.hurt[0]), Mth.ceil(f.hurt[1]), Mth.ceil(f.hurt[2])));
-         CompoundTag t = MountainEvents.saved(p);
-
-         for (int i = 0; i < 3; i++) {
-            t.putFloat(SAVED[i], f.hurt[i]);
-         }
-      }
+      return Injuries.cap(of(p).body);
    }
 
    private static boolean inTent(ServerPlayer p) {
@@ -526,23 +463,14 @@ public final class Falls {
       }
 
       if (!on()) {
-         f.hurt[0] = f.hurt[1] = f.hurt[2] = 0.0F;
-      } else if (f.hurt[0] > 0.0F || f.hurt[1] > 0.0F || f.hurt[2] > 0.0F) {
+         Injuries.clear(f.body);
+         Injuries.apply(p, f.body);
+      } else if (Injuries.any(f.body)) {
          float rate = p.isSleeping() ? 8.0F : (still && inTent(p) ? 3.0F : (still && !p.level().canSeeSky(p.blockPosition().above()) ? 2.0F : 1.0F));
-
-         for (int i = 0; i < 3; i++) {
-            if (f.hurt[i] > 0.0F) {
-               f.hurt[i] = Math.max(0.0F, f.hurt[i] - rate);
-               if (f.hurt[i] <= 0.0F) {
-                  f.aided &= ~(1 << i);
-                  MountainEvents.saved(p).putInt("aided", f.aided);
-                  p.displayClientMessage(Component.translatable(HEALED[i]).withStyle(ChatFormatting.GREEN), false);
-               }
-            }
-         }
+         Injuries.second(p, f.body, rate, still);
+      } else {
+         Injuries.apply(p, f.body);
       }
-
-      apply(p, f);
    }
 
    private static BlockState touching(ServerPlayer p) {
@@ -612,6 +540,9 @@ public final class Falls {
                   float dmg = (f.speed - 0.15F) * ABRASION[kind] * Config.harm();
                   if (dmg >= 0.5F) {
                      hurt(p, dmg);
+                     if (ABRASION[kind] >= 1.5F) {
+                        Injuries.cut(p, f.body, dmg * 5.0F);
+                     }
                   }
                }
             }
@@ -633,13 +564,37 @@ public final class Falls {
          BlockState wall = touching(p);
          if (wall != null) {
             f.scrapeAt = p.tickCount;
-            float dmg = 0.25F * ABRASION[kind(wall)] * Config.harm();
-            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, wall), p.getX(), p.getY() + 0.8, p.getZ(), 6, 0.2, 0.3, 0.2, 0.05);
-            level.playSound(null, p.getX(), p.getY(), p.getZ(), wall.getSoundType().getHitSound(), SoundSource.PLAYERS, 0.8F, 0.6F);
+            // the faster the fall, the harder the wall: past a certain speed a strike sends the body spinning
+            double speed = Math.max(0.0, s.tickY - p.getY());
+            float hard = (float)Mth.clamp((speed - 0.7) / 1.6, 0.0, 1.0);
+            float harm = Config.harm();
+            boolean strike = hard > 0.15F && p.tickCount - f.struckAt > 30;
+            float dmg = (0.25F + (strike ? 1.5F * hard : 0.0F)) * ABRASION[kind(wall)] * harm;
+            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, wall), p.getX(), p.getY() + 0.8, p.getZ(), 6 + (int)(hard * 10.0F), 0.2, 0.3, 0.2, 0.05);
+            level.playSound(null, p.getX(), p.getY(), p.getZ(), wall.getSoundType().getHitSound(), SoundSource.PLAYERS, 0.8F + hard * 0.4F, 0.6F);
             if (dmg >= 0.25F) {
                hurt(p, dmg);
             }
+
+            if (strike) {
+               f.struckAt = p.tickCount;
+               if (f.tumble <= 0) {
+                  p.displayClientMessage(Component.translatable("message.megamountain.fall_struck").withStyle(ChatFormatting.RED), true);
+               }
+
+               f.tumble = 50;
+               PacketDistributor.sendToPlayer(p, new Net.Tumble(50));
+               boolean helmet = ModItems.isHelmet(p.getItemBySlot(EquipmentSlot.HEAD));
+               Injuries.hit(p, f.body, p.getRandom().nextBoolean() ? Injuries.ARMS : Injuries.LEGS, (double)(hard * 0.35F * harm), (double)hard * 0.9);
+               Injuries.hit(p, f.body, Injuries.CHEST, (double)(hard * 0.2F * harm), (double)hard * 0.8);
+               Injuries.hit(p, f.body, Injuries.HEAD, (double)(hard * 0.2F * harm * (helmet ? 0.3F : 1.0F)), (double)hard * 0.8);
+               Injuries.cut(p, f.body, ABRASION[kind(wall)] * (3.0F + hard * 8.0F));
+            }
          }
+      }
+
+      if (f.tumble > 0 && (--f.tumble == 0 || p.onGround() && p.fallDistance <= 0.0F || p.isInWater())) {
+         f.tumble = 0;
       }
 
       f.x = p.getX();
@@ -709,7 +664,7 @@ public final class Falls {
             chance *= s.exhausted ? 3.0 : (s.stamina < 30.0F ? 1.8 : 1.0);
             chance *= 1.0 + 1.5 * (double)s.burden;
             chance *= !s.exposed ? 1.0 : (s.weather == Weather.BLIZZARD ? 2.0 : (s.weather == Weather.WIND ? 1.4 : 1.0));
-            chance *= f.hurt[0] > 0.0F ? 2.0 : 1.0;
+            chance *= Injuries.footing(f.body);
             chance = Math.min(0.6, chance * (double)Config.hazard());
             if (chance >= 0.02 && f.told == 0) {
                f.told = 20;
@@ -753,15 +708,43 @@ public final class Falls {
                mult *= 0.8F;
             }
 
+            // out of control the body lands any way up, and takes it worse than on its feet
+            boolean tumbling = f.tumble > 0;
+            if (tumbling) {
+               mult *= 1.2F;
+            }
+
             event.setDamageMultiplier(mult);
             float hit = (dist - 3.0F) * mult;
             float harm = Config.harm();
-            if (hit >= 4.0F) {
-               Logbook.count(p, "falls");
-               injure(p, f, 0, (double)((hit - 3.0F) * 0.09F * harm), 240.0F + hit * 20.0F);
-               injure(p, f, 1, (double)((hit - 4.0F) * 0.05F * harm), 180.0F + hit * 15.0F);
-               injure(p, f, 2, (double)((hit - 5.0F) * 0.07F * harm * (helmet ? 0.3F : 1.0F)), 90.0F + hit * 8.0F);
+            if (hit >= 2.5F) {
+               if (hit >= 4.0F) {
+                  Logbook.count(p, "falls");
+               }
+
+               float skull = harm * (helmet ? 0.3F : 1.0F);
+               if (tumbling) {
+                  Injuries.hit(p, f.body, p.getRandom().nextBoolean() ? Injuries.ARMS : Injuries.LEGS, (double)((hit - 2.0F) * 0.1F * harm), (double)(hit - 2.0F) / 10.0);
+                  Injuries.hit(p, f.body, Injuries.CHEST, (double)((hit - 3.0F) * 0.1F * harm), (double)(hit - 3.0F) / 10.0 + 0.15);
+                  Injuries.hit(p, f.body, Injuries.HEAD, (double)((hit - 3.0F) * 0.11F * skull), (double)(hit - 3.0F) / 10.0 + 0.2);
+               } else {
+                  // feet first: the legs take it, both if it is hard enough, then the arms thrown out to break the fall
+                  double legs = (double)(hit - 2.0F) / 9.0;
+                  if (Injuries.hit(p, f.body, Injuries.LEGS, (double)((hit - 2.0F) * 0.11F * harm), legs) && hit >= 7.0F) {
+                     Injuries.hit(p, f.body, Injuries.LEGS, (double)((hit - 6.0F) * 0.1F * harm), legs * 0.8);
+                  }
+
+                  Injuries.hit(p, f.body, Injuries.ARMS, (double)((hit - 4.0F) * 0.06F * harm), (double)(hit - 4.0F) / 11.0 + 0.15);
+                  Injuries.hit(p, f.body, Injuries.CHEST, (double)((hit - 6.0F) * 0.06F * harm), (double)(hit - 6.0F) / 10.0 + 0.2);
+                  Injuries.hit(p, f.body, Injuries.HEAD, (double)((hit - 5.0F) * 0.07F * skull), (double)(hit - 5.0F) / 10.0 + 0.25);
+               }
+
+               if (g.kind >= 3) {
+                  Injuries.cut(p, f.body, (hit - 2.0F) * ABRASION[g.kind] * 2.5F);
+               }
             }
+
+            f.tumble = 0;
 
             if (glancing && dist >= 3.0F && f.sliding <= 0) {
                start(p, f, g.dx, g.dz, (float)Mth.clamp(0.25 * Math.sqrt((double)dist) * g.steep * cos, 0.2, 0.8), "message.megamountain.fall_tumble");
@@ -794,25 +777,14 @@ public final class Falls {
    @SubscribeEvent
    public void onWake(PlayerWakeUpEvent event) {
       if (event.getEntity() instanceof ServerPlayer p && p.isSleepingLongEnough()) {
-         Falls.Fall f = of(p);
-
-         for (int i = 0; i < 3; i++) {
-            if (f.hurt[i] > 0.0F) {
-               f.hurt[i] = Math.max(0.5F, f.hurt[i] - 300.0F);
-            }
-         }
+         Injuries.rest(of(p).body, 300.0F);
       }
    }
 
    @SubscribeEvent
    public void onRespawn(PlayerRespawnEvent event) {
       if (event.getEntity() instanceof ServerPlayer p && !event.isEndConquered()) {
-         CompoundTag t = MountainEvents.saved(p);
-
-         for (String key : SAVED) {
-            t.remove(key);
-         }
-
+         Injuries.forget(p);
          FALLS.remove(p);
       }
    }
@@ -833,9 +805,10 @@ public final class Falls {
       int wobble;
       int told;
       int air;
-      final float[] hurt = new float[3];
-      int aided;
-      int sent = -1;
+      /** Ticks left out of control in the air after striking the wall. */
+      int tumble;
+      int struckAt = -100;
+      final Injuries.Body body = new Injuries.Body();
    }
 
    public static final class Ground {

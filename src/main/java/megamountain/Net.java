@@ -19,7 +19,7 @@ public final class Net {
    }
 
    public static void register(RegisterPayloadHandlersEvent event) {
-      PayloadRegistrar r = event.registrar("10");
+      PayloadRegistrar r = event.registrar("11");
       r.playToClient(Net.SkySync.TYPE, Net.SkySync.CODEC, (payload, ctx) -> megamountain.atmos.Air.apply(payload.sky()));
       r.playToClient(Net.MountainSync.TYPE, Net.MountainSync.CODEC, (payload, ctx) -> ClientState.apply(payload));
       r.playToClient(Net.Vitals.TYPE, Net.Vitals.CODEC, (payload, ctx) -> ClientState.apply(payload));
@@ -33,6 +33,8 @@ public final class Net {
       r.playToClient(Net.Slide.TYPE, Net.Slide.CODEC, (payload, ctx) -> ClientState.apply(payload, ctx.player()));
       r.playToServer(Net.SlideReport.TYPE, Net.SlideReport.CODEC, (payload, ctx) -> Falls.report(ctx.player(), payload));
       r.playToClient(Net.Injuries.TYPE, Net.Injuries.CODEC, (payload, ctx) -> ClientState.apply(payload));
+      r.playToClient(Net.Tumble.TYPE, Net.Tumble.CODEC, (payload, ctx) -> ClientState.apply(payload));
+      r.playToClient(Net.Radio.TYPE, Net.Radio.CODEC, (payload, ctx) -> ClientState.apply(payload));
       r.playToClient(Net.Team.TYPE, Net.Team.CODEC, (payload, ctx) -> ClientState.apply(payload));
       r.playToClient(Net.Lifted.TYPE, Net.Lifted.CODEC, (payload, ctx) -> ClientState.apply(payload));
       r.playToServer(Net.Ping.TYPE, Net.Ping.CODEC, (payload, ctx) -> Hand.ping(ctx.player(), payload));
@@ -156,16 +158,46 @@ public final class Net {
       }
    }
 
-   public static record Injuries(int leg, int arm, int head) implements CustomPacketPayload {
+   public static record Injuries(int[] left, int grades, int treated, int bleed) implements CustomPacketPayload {
       public static final Type<Net.Injuries> TYPE = Net.key("injuries");
       public static final StreamCodec<RegistryFriendlyByteBuf, Net.Injuries> CODEC = StreamCodec.of((buf, p) -> {
-         buf.writeVarInt(p.leg);
-         buf.writeVarInt(p.arm);
-         buf.writeVarInt(p.head);
-      }, buf -> new Net.Injuries(buf.readVarInt(), buf.readVarInt(), buf.readVarInt()));
+         buf.writeVarIntArray(p.left);
+         buf.writeVarInt(p.grades);
+         buf.writeVarInt(p.treated);
+         buf.writeVarInt(p.bleed);
+      }, buf -> new Net.Injuries(buf.readVarIntArray(megamountain.Injuries.PARTS), buf.readVarInt(), buf.readVarInt(), buf.readVarInt()));
 
       @Override
       public Type<Net.Injuries> type() {
+         return TYPE;
+      }
+   }
+
+   /** The server saw the faller strike the wall: so many ticks out of control. */
+   public static record Tumble(int ticks) implements CustomPacketPayload {
+      public static final Type<Net.Tumble> TYPE = Net.key("tumble");
+      public static final StreamCodec<RegistryFriendlyByteBuf, Net.Tumble> CODEC = StreamCodec.of(
+         (buf, p) -> buf.writeVarInt(p.ticks), buf -> new Net.Tumble(buf.readVarInt())
+      );
+
+      @Override
+      public Type<Net.Tumble> type() {
+         return TYPE;
+      }
+   }
+
+   /** What the walkie-talkie is doing: state (see Radio), channel, signal 0..100, and who is heard. */
+   public static record Radio(int state, int channel, int signal, String from) implements CustomPacketPayload {
+      public static final Type<Net.Radio> TYPE = Net.key("radio");
+      public static final StreamCodec<RegistryFriendlyByteBuf, Net.Radio> CODEC = StreamCodec.of((buf, p) -> {
+         buf.writeVarInt(p.state);
+         buf.writeVarInt(p.channel);
+         buf.writeVarInt(p.signal);
+         buf.writeUtf(p.from, 64);
+      }, buf -> new Net.Radio(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readUtf(64)));
+
+      @Override
+      public Type<Net.Radio> type() {
          return TYPE;
       }
    }

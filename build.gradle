@@ -21,6 +21,15 @@ neoForge {
     }
 }
 
+repositories {
+    maven { url = 'https://maven.maxhenkel.de/repository/public' }
+}
+
+dependencies {
+    // optional at run time: megamountain.radio.VoicePlugin is only loaded by Simple Voice Chat
+    compileOnly 'de.maxhenkel.voicechat:voicechat-api:2.5.36'
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }

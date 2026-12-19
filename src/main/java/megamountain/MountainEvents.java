@@ -428,6 +428,7 @@ public class MountainEvents {
 
          Belay.local(p, ClientState.jumpHeld);
          Falls.local(p);
+         Freefall.local(p);
          ClientState.climbMode = mode;
       }
    }

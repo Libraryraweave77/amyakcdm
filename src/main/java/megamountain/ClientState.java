@@ -60,6 +60,20 @@ public final class ClientState {
    public static boolean slidePosed;
    public static boolean arrest;
    public static final int[] injury = new int[3];
+   /** Seconds left and grade per body part (see Injuries), which parts are treated, and seconds of bleeding. */
+   public static final int[] part = new int[Injuries.PARTS];
+   public static final int[] grade = new int[Injuries.PARTS];
+   public static int treated;
+   public static int bleed;
+   /** Free fall: ticks spent falling fast, ticks left tumbling, and the fall speed in blocks a tick. */
+   public static int fallTicks;
+   public static int tumble;
+   public static float fallSpeed;
+   /** Walkie-talkie: state (see Radio), channel, signal 0..100, who is heard, and when it last changed. */
+   public static int radioState;
+   public static int radioChannel;
+   public static int radioSignal;
+   public static String radioFrom = "";
    public static float staminaShown = 100.0F;
    public static float staminaAlpha;
    public static volatile float windAngle;
@@ -140,9 +154,29 @@ public final class ClientState {
    }
 
    public static void apply(Net.Injuries p) {
-      injury[0] = p.leg();
-      injury[1] = p.arm();
-      injury[2] = p.head();
+      for (int i = 0; i < Injuries.PARTS; i++) {
+         part[i] = p.left()[i];
+         grade[i] = part[i] > 0 ? p.grades() >> i * 2 & 3 : 0;
+      }
+
+      treated = p.treated();
+      bleed = p.bleed();
+      // what the rest of the client asks: a leg too bad to run on, a head that swims
+      int leg = Math.max(grade[Injuries.LEG_L], grade[Injuries.LEG_R]);
+      injury[0] = leg >= Injuries.SPRAIN ? Math.max(part[Injuries.LEG_L], part[Injuries.LEG_R]) : 0;
+      injury[1] = Math.max(part[Injuries.ARM_L], part[Injuries.ARM_R]);
+      injury[2] = grade[Injuries.HEAD] >= Injuries.SPRAIN ? part[Injuries.HEAD] : Math.min(part[Injuries.HEAD], 10);
+   }
+
+   public static void apply(Net.Tumble p) {
+      tumble = Math.max(tumble, p.ticks());
+   }
+
+   public static void apply(Net.Radio p) {
+      radioState = p.state();
+      radioChannel = p.channel();
+      radioSignal = p.signal();
+      radioFrom = p.from();
    }
 
    public static void apply(Net.HoldBroke p) {
@@ -207,6 +241,12 @@ public final class ClientState {
       sliding = false;
       arrest = false;
       injury[0] = injury[1] = injury[2] = 0;
+      java.util.Arrays.fill(part, 0);
+      java.util.Arrays.fill(grade, 0);
+      treated = bleed = 0;
+      fallTicks = tumble = 0;
+      fallSpeed = 0.0F;
+      radioState = 0;
       shake = 0;
       risk = 0;
       grip[0] = grip[1] = null;

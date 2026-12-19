@@ -4,7 +4,7 @@ license="MIT"
 
 [[mods]]
 modId="megamountain"
-version="1.16.1"
+version="1.17.0"
 displayName="Mega Mountains"
 logoFile="megamountain.png"
 logoBlur=false
@@ -30,5 +30,12 @@ side="BOTH"
 modId="minecraft"
 type="required"
 versionRange="[1.21.1,1.22)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.megamountain]]
+modId="voicechat"
+type="optional"
+versionRange="*"
 ordering="NONE"
 side="BOTH"

@@ -230,6 +230,8 @@ public final class ModItems {
             }
          }
       });
+   public static final DeferredItem<Item> WALKIE_TALKIE = ITEMS.register("walkie_talkie", Kit.Walkie::new);
+   public static final DeferredItem<Item> FIRST_AID_KIT = ITEMS.register("first_aid_kit", Kit.FirstAid::new);
    public static final int PITON_TICKS = 24;
    public static final DeferredItem<Item> PITON = ITEMS.register(
       "piton",

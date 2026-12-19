@@ -14,6 +14,27 @@ Requires JDK 21.
 
 A built jar of the current version is kept in `dist/`.
 
+## Radio, falls and injuries (1.17.0)
+
+- **Walkie-talkie** (`megamountain.Radio`, `megamountain.radio`). Voice is carried by
+  [Simple Voice Chat](https://github.com/henkelmax/simple-voice-chat), an optional dependency: without it the set
+  works but is mute. Hold use to talk, sneak and use to change channel (1 to 8). Half-duplex, one voice per channel:
+  a keyed set hears nothing, and keying up while someone in reach is talking is refused. Signal falls with distance
+  (`radioRange`, default 1000 blocks), with every stretch of mountain between the two sets and in snow and blizzards;
+  a weak signal hisses and drops out. Those standing beside a listener hear the set's speaker. The durability bar is
+  the battery (faster drain in storms); right-click the set with redstone in the inventory to recharge it.
+- **Free fall** (`megamountain.Freefall`, client `FallFx`). Air drag gives a terminal speed of about 54 m/s instead of
+  vanilla's 78; movement keys track across the face while falling; striking the wall at speed costs health and
+  injuries and sends the faller tumbling: no steering for a moment, and a worse landing. Only on a mountain.
+- **Injuries** (`megamountain.Injuries`). Head, ribs, each arm and each leg carry a bruise, a sprain or a break
+  (head: dazed to severe concussion) depending on how hard and how the body landed; open wounds bleed. Legs cost
+  speed, jumping and footing; arms and ribs grip strength and stamina; a concussion the clear view. Injuries heal
+  with time and rest, a break through a sprain. The first aid kit (hold use) stops bleeding, splints and shortens
+  healing; a companion's care still helps without one.
+- **Injury overlay** (client `StatusHud`): a small grey figure in the bottom right corner, shown only while hurt,
+  with one line per injury and the walkie-talkie state above it.
+- `tools/item_sprites.py` regenerates the two item sprites. The network protocol version is 11.
+
 ## Rope and climbing (1.16.1)
 
 - The rope unclips itself from a Piton once the climber's feet are `pitonReleaseHeight` blocks above it (server

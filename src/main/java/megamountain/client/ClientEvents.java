@@ -104,6 +104,7 @@ public class ClientEvents {
    }
 
    private void falling(ClientLevel level, LocalPlayer player) {
+      FallFx.tick(Minecraft.getInstance(), level, player);
       if (ClientState.injury[0] > 0 && player.isSprinting() && !player.getAbilities().flying && !player.isInWater()) {
          player.setSprinting(false);
       }
@@ -400,6 +401,7 @@ public class ClientEvents {
             event.setRoll(event.getRoll() + Mth.sin(t * 1.7F) * k * 0.8F);
          }
 
+         FallFx.camera(event, t);
          if (ClientState.sliding) {
             float v = (float)Math.min(1.2, Math.hypot(ClientState.slideVx, ClientState.slideVz));
             float dig = ClientState.arrest ? 1.6F : 0.6F;
@@ -534,18 +536,7 @@ public class ClientEvents {
          g.drawString(font, hint, (g.guiWidth() - font.width(hint)) / 2, y + 12, !axe ? -32672 : (ClientState.arrest ? -6299488 : -602014), true);
       }
 
-      if (!player.isCreative() && !player.isSpectator()) {
-         int y = g.guiHeight() - 14;
-
-         for (int i = 2; i >= 0; i--) {
-            int left = ClientState.injury[i];
-            if (left > 0) {
-               Component text = Component.translatable(INJURY[i], String.format("%d:%02d", left / 60, left % 60));
-               g.drawString(font, text, g.guiWidth() - 5 - font.width(text), y, i == 2 ? -3628801 : -32672, true);
-               y -= 11;
-            }
-         }
-      }
+      StatusHud.draw(g, mc, player);
    }
 
    private static void drawStamina(GuiGraphics g, LocalPlayer player) {
