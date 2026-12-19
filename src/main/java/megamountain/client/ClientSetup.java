@@ -156,6 +156,30 @@ public final class ClientSetup {
             )
       );
       bus.addListener(
+         (net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent e) -> e.registerItem(
+               new IClientItemExtensions() {
+                  // keying the set brings it up beside the mouth; vanilla leaves a tooted item at the bottom of the view
+                  @Override
+                  public boolean applyForgeHandTransform(
+                     PoseStack pose, LocalPlayer player, HumanoidArm arm, ItemStack stack, float partialTick, float equip, float swing
+                  ) {
+                     if (player.isUsingItem() && player.getUseItem() == stack) {
+                        float t = Math.min(1.0F, ((float)player.getTicksUsingItem() + partialTick) / 4.0F);
+                        t = t * t * (3.0F - 2.0F * t);
+                        int side = arm == HumanoidArm.RIGHT ? 1 : -1;
+                        pose.translate((float)side * (0.56F - 0.16F * t), -0.52F + 0.1F * t, -0.72F);
+                        pose.mulPose(Axis.YP.rotationDegrees((float)side * -14.0F * t));
+                        pose.mulPose(Axis.ZP.rotationDegrees((float)side * 7.0F * t));
+                        return true;
+                     } else {
+                        return false;
+                     }
+                  }
+               },
+               ModItems.WALKIE_TALKIE.get()
+            )
+      );
+      bus.addListener(
          (net.neoforged.fml.event.lifecycle.FMLClientSetupEvent e) -> e.enqueueWork(() -> ItemProperties.register(ModItems.ALTIMETER.get(), id("altitude"), (stack, level, entity, seed) -> altitudeFraction(entity)))
       );
       bus.addListener((net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent e) -> {

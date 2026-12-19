@@ -1,6 +1,18 @@
 {
- "parent": "minecraft:item/generated",
- "textures": {
-  "layer0": "megamountain:item/walkie_talkie"
+ "loader": "neoforge:separate_transforms",
+ "gui_light": "front",
+ "base": {
+  "parent": "megamountain:item/walkie_talkie_3d"
+ },
+ "perspectives": {
+  "gui": {
+   "parent": "megamountain:item/walkie_talkie_2d"
+  },
+  "ground": {
+   "parent": "megamountain:item/walkie_talkie_2d"
+  },
+  "fixed": {
+   "parent": "megamountain:item/walkie_talkie_2d"
+  }
  }
 }

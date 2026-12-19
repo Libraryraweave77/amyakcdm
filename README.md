@@ -32,7 +32,8 @@ A built jar of the current version is kept in `dist/`.
   with time and rest, a break through a sprain. The first aid kit (hold use) stops bleeding, splints and shortens
   healing; a companion's care still helps without one.
 - **Injury overlay** (client `StatusHud`): a small grey figure in the bottom right corner, shown only while hurt,
-  with one line per injury and the walkie-talkie state above it.
+  with one row per injury (severity pips, time left, a bar that runs down as it heals) and the walkie-talkie state above it.
+- 1.17.1: the walkie-talkie is a 3D model in the hand (built by `tools/walkie_model.py`) and is raised to the mouth while keyed.
 - `tools/item_sprites.py` regenerates the two item sprites. The network protocol version is 11.
 
 ## Rope and climbing (1.16.1)

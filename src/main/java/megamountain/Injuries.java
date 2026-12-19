@@ -63,6 +63,11 @@ public final class Injuries {
       int clock;
    }
 
+   /** How long an injury of this grade takes to heal untreated, in seconds: the scale of the overlay's bars. */
+   public static float span(int part, int grade) {
+      return SPAN[Mth.clamp(grade, 0, 3)] * PART[part];
+   }
+
    public static boolean side(int part) {
       return part >= ARM_L;
    }
