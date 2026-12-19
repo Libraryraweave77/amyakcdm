@@ -111,7 +111,7 @@ public final class TeamAnim {
       return hit.getType() == Type.BLOCK && !hit.isInside() && hit.getDirection().getAxis() != Axis.Y ? hit.getLocation().subtract(face.scale(0.03)) : null;
    }
 
-   private static void step(ClientLevel level, Player p, Vec3 face, TeamAnim.Feet f) {
+   static void step(ClientLevel level, Player p, Vec3 face, TeamAnim.Feet f) {
       f.age++;
       f.out = face.scale(-0.14);
       Vec3 right = new Vec3(-face.z, 0.0, face.x);
@@ -137,7 +137,7 @@ public final class TeamAnim {
       }
    }
 
-   private static Vec3 foot(TeamAnim.Feet f, int leg, float partial) {
+   static Vec3 foot(TeamAnim.Feet f, int leg, float partial) {
       Vec3 at = f.at[leg];
       Vec3 from = f.from[leg];
       float k = ((float)f.age + partial - (float)f.moved[leg]) / 3.0F;
@@ -155,7 +155,7 @@ public final class TeamAnim {
       return v;
    }
 
-   private static void aim(ModelPart part, Player p, Vec3 point, float partial, float blend, float limb, float shortest, float longest) {
+   static void aim(ModelPart part, Player p, Vec3 point, float partial, float blend, float limb, float shortest, float longest) {
       Vector3f v = local(p, point, partial).sub(part.x / 16.0F, part.y / 16.0F, part.z / 16.0F);
       part.xRot = Mth.lerp(blend, part.xRot, ClimbAnim.pitch(v));
       part.yRot = Mth.lerp(blend, part.yRot, ClimbAnim.yaw(v));
@@ -249,7 +249,7 @@ public final class TeamAnim {
       }
    }
 
-   private static final class Feet {
+   static final class Feet {
       final Vec3[] at = new Vec3[2];
       final Vec3[] from = new Vec3[2];
       final int[] moved = new int[]{-100, -100};

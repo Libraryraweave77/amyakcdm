@@ -49,7 +49,11 @@ public final class ClientSetup {
       return ResourceLocation.fromNamespaceAndPath("megamountain", path);
    }
 
-   public static void init(IEventBus bus) {
+   public static void init(IEventBus bus, net.neoforged.fml.ModContainer container) {
+      container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, Settings.SPEC);
+      container.registerExtensionPoint(
+         net.neoforged.neoforge.client.gui.IConfigScreenFactory.class, (net.neoforged.neoforge.client.gui.IConfigScreenFactory)net.neoforged.neoforge.client.gui.ConfigurationScreen::new
+      );
       Logbook.opener = LogScreen::open;
       bus.addListener((net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterLayerDefinitions e) -> {
          for (ClientSetup.Gear g : GEAR) {
@@ -70,7 +74,13 @@ public final class ClientSetup {
          }
       });
       bus.addListener((net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers e) -> e.registerBlockEntityRenderer(ModBlocks.SUMMIT_FLAG_ENTITY.get(), FlagRenderer::new));
-      bus.addListener((net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent e) -> e.registerSpriteSet(ModBlocks.SPINDRIFT.get(), SpindriftParticle.Provider::new));
+      bus.addListener((net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent e) -> {
+         e.registerSpriteSet(ModBlocks.SPINDRIFT.get(), SpindriftParticle.Provider::new);
+         e.registerSpriteSet(ModBlocks.RAIN.get(), s -> new AirParticle.Provider(s, AirParticle.RAIN));
+         e.registerSpriteSet(ModBlocks.MIST.get(), s -> new AirParticle.Provider(s, AirParticle.MIST));
+         e.registerSpriteSet(ModBlocks.BREATH.get(), s -> new AirParticle.Provider(s, AirParticle.BREATH));
+         e.registerSpriteSet(ModBlocks.GLINT.get(), s -> new AirParticle.Provider(s, AirParticle.GLINT));
+      });
       bus.addListener((net.neoforged.neoforge.client.event.RegisterGuiLayersEvent e) -> {
          e.registerBelowAll(id("screen_effects"), ClientEvents::drawScreenEffects);
          e.registerAboveAll(id("expedition_hud"), ClientEvents::drawHud);
@@ -151,6 +161,7 @@ public final class ClientSetup {
       bus.addListener((net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent e) -> {
          e.register(TeamView.PING);
          e.register(TeamView.OFFER);
+         e.register(ClientEvents.WIPE);
       });
       NeoForge.EVENT_BUS.register(new TeamView());
       ClientEvents events = new ClientEvents();

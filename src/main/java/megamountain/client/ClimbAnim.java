@@ -49,16 +49,18 @@ public final class ClimbAnim {
          boolean axe = p.getItemInHand(Climbing.hand(p, arm)).is(ModItems.ICE_AXE.get());
          double off = axe ? 0.32 : 0.08;
          Vec3 at = g[arm].point().add((double)face.getStepX() * off, axe ? -0.36 : 0.0, (double)face.getStepZ() * off);
-         if (p instanceof LocalPlayer) {
+         boolean local = p instanceof LocalPlayer;
+         ClimbBody.State other = local ? null : ClimbBody.state(p);
+         if (local || other != null) {
             float t = (float)p.tickCount + partial;
-            float k = (t - (float)ClientState.handAt[arm]) / 5.0F;
-            Vec3 from = ClientState.handFrom[arm];
+            float k = (t - (float)(local ? ClientState.handAt[arm] : other.handAt[arm])) / 5.0F;
+            Vec3 from = local ? ClientState.handFrom[arm] : other.handFrom[arm];
             if (k < 1.0F && k >= 0.0F && from != null) {
                float out = Mth.sin(k * (float) Math.PI) * 0.28F;
                at = from.lerp(at, (double)smooth(k)).add((double)((float)face.getStepX() * out), 0.0, (double)((float)face.getStepZ() * out));
             }
 
-            if (ClientState.stamina < 25.0F) {
+            if (local && ClientState.stamina < 25.0F) {
                double a = 0.014 * (1.0 - (double)(ClientState.stamina / 25.0F));
                at = at.add(
                   Math.sin((double)t * 2.3 + (double)arm) * a, Math.sin((double)t * 3.1 + (double)arm * 2.0) * a, Math.cos((double)t * 2.7 + (double)arm) * a

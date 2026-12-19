@@ -119,6 +119,10 @@ public final class ModBlocks {
          )
    );
    public static final DeferredHolder<ParticleType<?>, SimpleParticleType> SPINDRIFT = PARTICLES.register("spindrift", () -> new SimpleParticleType(false));
+   public static final DeferredHolder<ParticleType<?>, SimpleParticleType> RAIN = PARTICLES.register("rain", () -> new SimpleParticleType(false));
+   public static final DeferredHolder<ParticleType<?>, SimpleParticleType> MIST = PARTICLES.register("mist", () -> new SimpleParticleType(false));
+   public static final DeferredHolder<ParticleType<?>, SimpleParticleType> BREATH = PARTICLES.register("breath", () -> new SimpleParticleType(false));
+   public static final DeferredHolder<ParticleType<?>, SimpleParticleType> GLINT = PARTICLES.register("glint", () -> new SimpleParticleType(false));
 
    private ModBlocks() {
    }

@@ -18,5 +18,6 @@ public abstract class HumanoidModelMixin {
       LivingEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch, CallbackInfo ci
    ) {
       TeamAnim.pose((HumanoidModel<?>)(Object)this, entity);
+      megamountain.client.ClimbBody.pose((HumanoidModel<?>)(Object)this, entity);
    }
 }

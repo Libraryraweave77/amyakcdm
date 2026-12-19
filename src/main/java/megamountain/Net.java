@@ -19,7 +19,8 @@ public final class Net {
    }
 
    public static void register(RegisterPayloadHandlersEvent event) {
-      PayloadRegistrar r = event.registrar("9");
+      PayloadRegistrar r = event.registrar("10");
+      r.playToClient(Net.SkySync.TYPE, Net.SkySync.CODEC, (payload, ctx) -> megamountain.atmos.Air.apply(payload.sky()));
       r.playToClient(Net.MountainSync.TYPE, Net.MountainSync.CODEC, (payload, ctx) -> ClientState.apply(payload));
       r.playToClient(Net.Vitals.TYPE, Net.Vitals.CODEC, (payload, ctx) -> ClientState.apply(payload));
       r.playToClient(Net.Cue.TYPE, Net.Cue.CODEC, (payload, ctx) -> ClientState.apply(payload));
@@ -175,6 +176,18 @@ public final class Net {
 
       @Override
       public Type<Net.Lifted> type() {
+         return TYPE;
+      }
+   }
+
+   public static record SkySync(megamountain.atmos.Sky sky) implements CustomPacketPayload {
+      public static final Type<Net.SkySync> TYPE = Net.key("sky_sync");
+      public static final StreamCodec<RegistryFriendlyByteBuf, Net.SkySync> CODEC = StreamCodec.of(
+         (buf, p) -> p.sky.write(buf), buf -> new Net.SkySync(megamountain.atmos.Sky.read(buf))
+      );
+
+      @Override
+      public Type<Net.SkySync> type() {
          return TYPE;
       }
    }

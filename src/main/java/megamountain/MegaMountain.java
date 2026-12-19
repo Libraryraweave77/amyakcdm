@@ -28,7 +28,7 @@ public class MegaMountain {
       modBus.addListener(Peril::register);
       modBus.addListener(Logbook::register);
       if (FMLEnvironment.dist == Dist.CLIENT) {
-         ClientSetup.init(modBus);
+         ClientSetup.init(modBus, container);
       }
 
       container.registerConfig(Type.COMMON, Config.SPEC);

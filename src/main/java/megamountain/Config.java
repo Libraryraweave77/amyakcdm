@@ -42,6 +42,17 @@ public final class Config {
          "How hard the mountain is: CASUAL, STANDARD or EXPEDITION. Also set in game with /megamountain difficulty."
       )
       .defineEnum("difficulty", Config.Difficulty.STANDARD);
+   public static final EnumValue<Config.WeatherMode> WEATHER_MODE = B.comment(
+         "Who owns the weather on a mountain. MEGAMOUNTAINS_ONLY: the mountain's own weather replaces vanilla rain and thunder there.",
+         "VANILLA_COMPATIBLE: vanilla rain and thunder feed the mountain's weather and both are shown.",
+         "VANILLA_ONLY: no mountain sky, clouds or precipitation; only the 1.15 hazards and their fog remain.",
+         "Away from mountains vanilla weather is never touched."
+      )
+      .defineEnum("weatherMode", Config.WeatherMode.MEGAMOUNTAINS_ONLY);
+   public static final ModConfigSpec.ConfigValue<String> WEATHER_DIMENSION = B.comment(
+         "The only dimension in which mountain weather runs. Mountains generate in the overworld."
+      )
+      .define("weatherDimension", "minecraft:overworld");
    public static final ModConfigSpec SPEC = B.build();
    private static final Mountains.Params DEFAULT = new Mountains.Params(0.65, 800, 1450, true);
 
@@ -66,6 +77,21 @@ public final class Config {
 
    public static Mountains.Params params() {
       return !SPEC.isLoaded() ? DEFAULT : new Mountains.Params(CHANCE.get(), MIN_PEAK.get(), MAX_PEAK.get(), NEAR_ORIGIN.get());
+   }
+
+   /** Weather mode as sent to clients: 0 mountain only, 1 with vanilla, 2 vanilla only. */
+   public static int weatherMode(net.minecraft.world.level.Level level) {
+      if (!SPEC.isLoaded()) {
+         return 0;
+      } else {
+         return level.dimension().location().toString().equals(WEATHER_DIMENSION.get()) ? WEATHER_MODE.get().ordinal() : 2;
+      }
+   }
+
+   public static enum WeatherMode {
+      MEGAMOUNTAINS_ONLY,
+      VANILLA_COMPATIBLE,
+      VANILLA_ONLY;
    }
 
    public static enum Difficulty {

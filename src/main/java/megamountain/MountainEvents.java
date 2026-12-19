@@ -179,6 +179,51 @@ public class MountainEvents {
       return 250 + m.snowOffset;
    }
 
+   static megamountain.atmos.Sky sky(ServerLevel level, Mountain m, long time) {
+      return megamountain.atmos.Sky.compute(
+         m,
+         snowline(m),
+         time,
+         level.getDayTime() % 24000L,
+         level.getRainLevel(1.0F),
+         level.getThunderLevel(1.0F),
+         Config.weatherMode(level),
+         new megamountain.atmos.Sky()
+      );
+   }
+
+   /** The air where the caller stands, in numbers: what the altimeter cannot say. */
+   private static int air(CommandSourceStack source) {
+      ServerLevel level = source.getLevel();
+      Vec3 at = source.getPosition();
+      Mountain m = level.dimension() == Level.OVERWORLD
+         ? Mountains.at(level.getSeed(), (int)at.x, (int)at.z, level.getMaxBuildHeight(), Config.params())
+         : null;
+      if (m == null) {
+         source.sendFailure(Component.translatable("command.megamountain.air_none"));
+         return 0;
+      } else {
+         megamountain.atmos.Sky s = sky(level, m, level.getGameTime());
+         String[] kind = new String[]{"rain", "sleet", "snow"};
+         source.sendSuccess(
+            () -> Component.translatable(
+               "command.megamountain.air",
+               String.format("%.1f", s.tempAt(at.y)),
+               Math.round(s.pressureAt(at.y)),
+               Math.round(s.humidity * 100.0F),
+               Math.round(s.windAt(at.y) * 100.0F),
+               Math.round(s.deckBase),
+               Math.round(s.deckTop),
+               Math.round(s.deckCover * 100.0F),
+               Component.translatable("command.megamountain.air_" + (s.precipAt(at.y) > 0.02F ? kind[s.precipKind(at.y)] : "dry")),
+               Config.WeatherMode.values()[s.mode].name()
+            ),
+            false
+         );
+         return 1;
+      }
+   }
+
    public static void drink(LivingEntity entity, float amount) {
       if (entity instanceof ServerPlayer p) {
          MountainEvents.State s = state(p);
@@ -734,6 +779,7 @@ public class MountainEvents {
          PacketDistributor.sendToPlayer(
             player, new Net.MountainSync(true, w.ordinal(), (float)Weather.windAngle(m, time), zone, m.peakY, s.risk, !s.exposed, s.accOk)
          );
+         PacketDistributor.sendToPlayer(player, new Net.SkySync(sky(level, m, time)));
          s.synced = true;
          long slot = time / 6000L;
          long left = 6000L - time % 6000L;
@@ -1279,11 +1325,25 @@ public class MountainEvents {
          }));
       }
 
+      LiteralArgumentBuilder<CommandSourceStack> skyEvents = Commands.literal("sky").requires(s -> s.hasPermission(2));
+      String[] kinds = new String[]{"none", "aurora", "meteors"};
+
+      for (int i = 0; i < kinds.length; i++) {
+         int kind = i;
+         skyEvents.then(Commands.literal(kinds[i]).executes(ctx -> {
+            megamountain.atmos.Sky.forceEvent(kind, ctx.getSource().getLevel().getGameTime() + 6000L);
+            ctx.getSource().sendSuccess(() -> Component.translatable("command.megamountain.sky_" + kinds[kind]), true);
+            return 1;
+         }));
+      }
+
       event.getDispatcher()
          .register(
             Commands.literal("megamountain")
                .then(Peril.locate())
                .then(weather)
+               .then(skyEvents)
+               .then(Commands.literal("air").executes(ctx -> air(ctx.getSource())))
                .then(trigger)
                .then(difficulty)
                .then(Commands.literal("guide").executes(ctx -> {

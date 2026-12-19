@@ -3,8 +3,13 @@
   "minVersion": "0.8",
   "package": "megamountain.mixin",
   "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "LevelMixin"
+  ],
   "client": [
-    "HumanoidModelMixin"
+    "HumanoidModelMixin",
+    "LevelRendererMixin",
+    "LightTextureMixin"
   ],
   "injectors": {
     "defaultRequire": 1

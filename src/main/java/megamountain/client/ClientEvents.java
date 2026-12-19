@@ -12,6 +12,7 @@ import megamountain.ModSounds;
 import megamountain.MountainEvents;
 import megamountain.Peril;
 import megamountain.Weather;
+import megamountain.atmos.Air;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -52,6 +53,9 @@ import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 public class ClientEvents {
    private static final ResourceLocation HUD = ClientSetup.id("textures/gui/hud.png");
    private static final ResourceLocation VIGNETTE = ClientSetup.id("textures/gui/vignette.png");
+   public static final net.minecraft.client.KeyMapping WIPE = new net.minecraft.client.KeyMapping(
+      "key.megamountain.wipe_goggles", com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM, 66, "key.categories.megamountain"
+   );
    private LoopSound windLoop;
    private LoopSound stormLoop;
    private LoopSound breathLoop;
@@ -67,6 +71,9 @@ public class ClientEvents {
    @SubscribeEvent
    public void onLogout(LoggingOut event) {
       ClientState.reset();
+      Air.reset();
+      Lens.reset();
+      Ambience.reset();
       this.windLoop = this.stormLoop = this.breathLoop = null;
    }
 
@@ -126,6 +133,18 @@ public class ClientEvents {
       if (player != null && mc.level != null && !mc.isPaused()) {
          ClientLevel level = mc.level;
          ClientState.tick(player.getY(), level.canSeeSky(BlockPos.containing(player.getEyePosition())));
+         Air.tick(player.getEyeY(), ClientState.exposed, Air.rawRain);
+         Light.tick(level, player.getEyePosition());
+         Weatherfall.tick(mc, level, player);
+         SkyFx.tick(level.random);
+         Lens.tick(mc, player);
+         ClimbBody.tick(mc, level);
+         Ambience.tick(mc, player);
+
+         while (WIPE.consumeClick()) {
+            Lens.wipe(mc, player);
+         }
+
          ClientState.jumpHeld = mc.options.keyJump.isDown();
          this.abseil(level, player);
          this.sounds(mc, player);
@@ -195,7 +214,9 @@ public class ClientEvents {
    private void snow(Minecraft mc, ClientLevel level, LocalPlayer player) {
       if (ClientState.on && !(player.getY() < 190.0)) {
          Weather w = ClientState.weather();
-         int count = w == Weather.BLIZZARD ? 46 : (w == Weather.SNOW ? 16 : (w == Weather.WIND ? 5 : 0));
+         // the mountain's own air draws what falls; only the ground drift of a dry gale is still made here
+         boolean own = Air.presence > 0.5F && Settings.precipitation();
+         int count = own ? (w == Weather.WIND ? 5 : 0) : (w == Weather.BLIZZARD ? 46 : (w == Weather.SNOW ? 16 : (w == Weather.WIND ? 5 : 0)));
          if (count != 0) {
             RandomSource r = level.random;
             double speed = w == Weather.BLIZZARD ? 0.85 : (w == Weather.SNOW ? 0.12 : 0.55);
@@ -303,23 +324,54 @@ public class ClientEvents {
 
    @SubscribeEvent
    public void onFog(RenderFog event) {
-      float f = ClientState.fog;
+      // once the mountain's air is present it decides the view; the coarse storm fog only covers the way in and out
+      float murk = Settings.fog() ? Air.murk : 0.0F;
+      float f = ClientState.fog * (1.0F - (Settings.fog() ? Air.presence : 0.0F));
       float white = Peril.whiteout();
-      if ((!(f < 0.01F) || !(white < 0.01F)) && event.getType() == FogType.NONE) {
+      float haze = Settings.fog() ? Math.max(0.0F, Air.sky.humidity - 0.3F) * Air.presence : 0.0F;
+      if ((!(f < 0.01F) || !(white < 0.01F) || !(murk < 0.01F) || !(haze < 0.01F)) && event.getType() == FogType.NONE) {
          float limit = ClientState.weather() == Weather.BLIZZARD ? 22.0F : 70.0F;
          float far = Mth.lerp(f, event.getFarPlaneDistance(), Math.min(event.getFarPlaneDistance(), limit));
          far = Math.min(far, (float)(Math.pow(5.0, (double)white) * Math.pow((double)Math.max(5.0F, event.getFarPlaneDistance()), (double)(1.0F - white))));
+         far = Math.min(far, (float)(Math.pow(13.0, (double)murk) * Math.pow((double)Math.max(13.0F, event.getFarPlaneDistance()), (double)(1.0F - murk))));
          event.setFarPlaneDistance(far);
-         event.setNearPlaneDistance(Mth.lerp(Math.max(f, white), event.getNearPlaneDistance(), far * 0.08F * (1.0F - white)));
+         float near = Mth.lerp(Math.max(Math.max(f, murk), white), event.getNearPlaneDistance(), far * 0.08F * (1.0F - white));
+         // damp air has depth: far ridges pale one behind the other instead of standing sharp to the horizon
+         event.setNearPlaneDistance(near * (1.0F - 0.75F * haze));
          event.setCanceled(true);
       }
    }
 
    @SubscribeEvent
+   public void onStage(net.neoforged.neoforge.client.event.RenderLevelStageEvent event) {
+      float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+      if (event.getStage() == net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_SKY) {
+         SkyFx.render(event.getModelViewMatrix(), partial);
+      } else if (event.getStage() == net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_WEATHER) {
+         Clouds.render(event.getCamera(), event.getModelViewMatrix(), partial);
+      }
+   }
+
+   @SubscribeEvent
+   public void onCameraDistance(net.neoforged.neoforge.client.event.CalculateDetachedCameraDistanceEvent event) {
+      event.setDistance(ClimbBody.cameraDistance(event.getDistance(), ClimbAnim.partial()));
+   }
+
+   @SubscribeEvent
    public void onFogColor(ComputeFogColor event) {
-      float f = ClientState.fog;
+      float f = ClientState.fog * (1.0F - (Settings.fog() ? Air.presence : 0.0F));
       float white = Peril.whiteout();
       ClientLevel level = Minecraft.getInstance().level;
+      float murk = Settings.fog() ? Air.murk : 0.0F;
+      if (level != null && Air.active() && Settings.fog()) {
+         // cloud seen from inside has the colour of cloud at this hour, and a low sun reddens the whole air
+         float k = Math.min(1.0F, murk * 1.3F);
+         float glow = Light.glow * Air.presence * 0.2F * (1.0F - k);
+         event.setRed(Mth.lerp(k, event.getRed(), (Light.top.x + Light.under.x) * 0.5F) + glow * 0.5F);
+         event.setGreen(Mth.lerp(k, event.getGreen(), (Light.top.y + Light.under.y) * 0.5F) + glow * 0.12F);
+         event.setBlue(Mth.lerp(k, event.getBlue(), (Light.top.z + Light.under.z) * 0.5F));
+      }
+
       if ((!(f < 0.01F) || !(white < 0.01F)) && level != null) {
          float day = level.getSkyDarken((float)event.getPartialTick());
          event.setRed(Mth.lerp(white, Mth.lerp(f, event.getRed(), 0.8F * day), 0.93F * day));
@@ -354,6 +406,13 @@ public class ClientEvents {
          }
 
          event.setRoll(event.getRoll() + ClimbAnim.sway(player, (float)event.getPartialTick()));
+         if (Air.active() && Air.exposed && Air.wind > 0.55F) {
+            // a gale leans on the body: the view is never quite still
+            float push = (Air.wind - 0.55F) * 1.6F;
+            event.setRoll(event.getRoll() + (Mth.sin(t * 0.31F) + Mth.sin(t * 0.83F + 2.0F) * 0.5F) * push);
+            event.setYaw(event.getYaw() + Mth.sin(t * 0.47F + 1.0F) * push * 0.5F);
+         }
+
          if (kick > 0.0F) {
             event.setPitch(event.getPitch() + kick * 0.9F);
          }
@@ -382,6 +441,11 @@ public class ClientEvents {
       LocalPlayer player = mc.player;
       if (player != null) {
          float t = (float)player.tickCount + delta.getGameTimeDeltaPartialTick(false);
+         Lens.draw(g, delta.getGameTimeDeltaPartialTick(false));
+         if (Air.murk > 0.5F && ClientState.exposed && Settings.fog()) {
+            tint(g, Light.top.x, Light.top.y, Light.top.z, (Air.murk - 0.5F) * 0.6F);
+         }
+
          if (player.hasEffect(ModItems.SNOW_BLINDNESS)) {
             float glare = 0.3F + 0.1F * Mth.sin(t * 0.08F);
             g.fill(0, 0, g.guiWidth(), g.guiHeight(), (int)(glare * 255.0F) << 24 | 16777215);
@@ -551,7 +615,8 @@ public class ClientEvents {
                RenderSystem.enableBlend();
                if (hasAltimeter) {
                   Weather w = ClientState.weather();
-                  g.fill(x - 3, y - 3, x + 128, y + 49, 1712329752);
+                  boolean air = Air.active();
+                  g.fill(x - 3, y - 3, x + 128, y + (air ? 60 : 49), 1712329752);
                   g.blit(HUD, x, y, (float)w.ordinal() * 12.0F, 0.0F, 12, 12, 64, 64);
                   g.drawString(mc.font, w.text(), x + 16, y + 2, w == Weather.BLIZZARD ? 16740464 : (w == Weather.CLEAR ? 12120240 : 16769162), true);
                   Component zone = Component.translatable(
@@ -587,6 +652,24 @@ public class ClientEvents {
                   g.drawString(
                      mc.font, Component.translatable("hud.megamountain.acclimatized_to", ClientState.accOk), x, y + 38, over ? 16756848 : 12120240, true
                   );
+                  if (air) {
+                     // the instrument also reads the air: temperature, pressure and wind where the wearer stands
+                     g.drawString(
+                        mc.font,
+                        Component.translatable(
+                           "hud.megamountain.air",
+                           Math.round(Air.temp),
+                           Math.round(Air.sky.pressureAt(player.getY())),
+                           Math.round(Air.wind * 100.0F)
+                        ),
+                        x,
+                        y + 49,
+                        Air.temp < -15.0F ? 10478847 : 12578815,
+                        true
+                     );
+                     y += 11;
+                  }
+
                   y += 56;
                }
 
