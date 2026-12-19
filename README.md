@@ -1,1 +1,30 @@
-# amyakcdm
+# Mega Mountains (NeoForge 1.21.1)
+
+Colossal expedition mountains with real mountaineering hazards. This repository holds the mod as a buildable
+ModDevGradle project. Version 1.15.1 was reconstructed from the released MIT-licensed jar (sources decompiled with
+Vineflower, resources copied verbatim); 1.16.0 adds the mountain atmosphere on top of it.
+
+## Build and run
+
+Requires JDK 21.
+
+    ./gradlew build        # jar in build/libs/
+    ./gradlew runClient
+    ./gradlew runServer
+
+A built jar of the current version is kept in `dist/`.
+
+## Atmosphere (1.16.0)
+
+- `megamountain.atmos.Sky` is the weather model: a pure function of the mountain, the clock and (optionally) vanilla
+  weather. The server sends it once a second to players on a mountain; `megamountain.atmos.Air` reduces it on the
+  client to what the local player stands in. The existing four-state `Weather` still drives every hazard.
+- Client side, all in `megamountain.client`: `Weatherfall` (precipitation, mist, breath, surface motion), `Clouds`
+  (cloud deck, high cloud, summit banner), `SkyFx` (halo, sundogs, rainbow, alpenglow belt, aurora, meteors), `Light`
+  (light-map tint), `Lens` (goggles), `ClimbBody` (third-person climbing and camera), `Ambience` (audio).
+- Server config `megamountain-common.toml`: `weatherMode` (`MEGAMOUNTAINS_ONLY`, `VANILLA_COMPATIBLE`, `VANILLA_ONLY`)
+  and `weatherDimension`. Client config `megamountain-client.toml`: `quality` (`LOW` to `ULTRA`, or `CUSTOM`) and
+  switches for weather, effects, audio and performance; also reachable from the Mods screen.
+- Commands (operators): `/megamountain weather <kind>`, `/megamountain sky <none|aurora|meteors>`, and
+  `/megamountain air` for a readout of the air where you stand.
+- `tools/particle_sprites.py` regenerates the particle sprites.
