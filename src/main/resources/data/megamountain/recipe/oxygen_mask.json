@@ -1,0 +1,30 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "equipment",
+ "pattern": [
+  "LGL",
+  "IBI",
+  " C "
+ ],
+ "key": {
+  "L": {
+   "item": "minecraft:leather"
+  },
+  "G": {
+   "item": "megamountain:glacier_goggles"
+  },
+  "I": {
+   "item": "minecraft:iron_ingot"
+  },
+  "B": {
+   "item": "minecraft:glass_bottle"
+  },
+  "C": {
+   "item": "megamountain:oxygen_canister"
+  }
+ },
+ "result": {
+  "id": "megamountain:oxygen_mask",
+  "count": 1
+ }
+}

@@ -1,0 +1,23 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "equipment",
+ "pattern": [
+  "WSW",
+  "WBW"
+ ],
+ "key": {
+  "W": {
+   "item": "minecraft:orange_wool"
+  },
+  "S": {
+   "item": "minecraft:stick"
+  },
+  "B": {
+   "item": "minecraft:white_bed"
+  }
+ },
+ "result": {
+  "id": "megamountain:tent",
+  "count": 1
+ }
+}

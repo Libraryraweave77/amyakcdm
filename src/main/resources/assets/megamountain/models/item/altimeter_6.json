@@ -1,0 +1,18 @@
+{
+ "loader": "neoforge:separate_transforms",
+ "gui_light": "front",
+ "base": {
+  "parent": "megamountain:item/altimeter_3d_6"
+ },
+ "perspectives": {
+  "gui": {
+   "parent": "megamountain:item/altimeter_6_2d"
+  },
+  "ground": {
+   "parent": "megamountain:item/altimeter_6_2d"
+  },
+  "fixed": {
+   "parent": "megamountain:item/altimeter_6_2d"
+  }
+ }
+}

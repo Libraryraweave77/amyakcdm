@@ -1,0 +1,23 @@
+{
+ "display": {
+  "icon": {
+   "id": "megamountain:oxygen_mask"
+  },
+  "title": {
+   "translate": "advancement.megamountain.no_oxygen.title"
+  },
+  "description": {
+   "translate": "advancement.megamountain.no_oxygen.description"
+  },
+  "frame": "challenge",
+  "show_toast": true,
+  "announce_to_chat": true,
+  "hidden": false
+ },
+ "criteria": {
+  "reached": {
+   "trigger": "minecraft:impossible"
+  }
+ },
+ "parent": "megamountain:descent"
+}

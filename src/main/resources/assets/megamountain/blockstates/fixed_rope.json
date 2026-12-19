@@ -1,0 +1,19 @@
+{
+ "variants": {
+  "facing=north": {
+   "model": "megamountain:block/fixed_rope"
+  },
+  "facing=east": {
+   "model": "megamountain:block/fixed_rope",
+   "y": 90
+  },
+  "facing=south": {
+   "model": "megamountain:block/fixed_rope",
+   "y": 180
+  },
+  "facing=west": {
+   "model": "megamountain:block/fixed_rope",
+   "y": 270
+  }
+ }
+}

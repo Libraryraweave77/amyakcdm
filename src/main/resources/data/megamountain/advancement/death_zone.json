@@ -1,0 +1,23 @@
+{
+ "display": {
+  "icon": {
+   "id": "megamountain:oxygen_mask"
+  },
+  "title": {
+   "translate": "advancement.megamountain.death_zone.title"
+  },
+  "description": {
+   "translate": "advancement.megamountain.death_zone.description"
+  },
+  "frame": "goal",
+  "show_toast": true,
+  "announce_to_chat": true,
+  "hidden": false
+ },
+ "criteria": {
+  "reached": {
+   "trigger": "minecraft:impossible"
+  }
+ },
+ "parent": "megamountain:base_camp"
+}

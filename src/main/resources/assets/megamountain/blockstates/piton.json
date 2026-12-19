@@ -1,0 +1,19 @@
+{
+ "variants": {
+  "facing=north": {
+   "model": "megamountain:block/piton"
+  },
+  "facing=east": {
+   "model": "megamountain:block/piton",
+   "y": 90
+  },
+  "facing=south": {
+   "model": "megamountain:block/piton",
+   "y": 180
+  },
+  "facing=west": {
+   "model": "megamountain:block/piton",
+   "y": 270
+  }
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "variants": {
+  "axis=z": {
+   "model": "megamountain:block/crevasse_ladder"
+  },
+  "axis=x": {
+   "model": "megamountain:block/crevasse_ladder",
+   "y": 90
+  }
+ }
+}

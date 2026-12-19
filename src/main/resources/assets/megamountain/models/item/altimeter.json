@@ -1,0 +1,62 @@
+{
+ "loader": "neoforge:separate_transforms",
+ "gui_light": "front",
+ "base": {
+  "parent": "megamountain:item/altimeter_3d_0"
+ },
+ "perspectives": {
+  "gui": {
+   "parent": "megamountain:item/altimeter_0_2d"
+  },
+  "ground": {
+   "parent": "megamountain:item/altimeter_0_2d"
+  },
+  "fixed": {
+   "parent": "megamountain:item/altimeter_0_2d"
+  }
+ },
+ "overrides": [
+  {
+   "predicate": {
+    "megamountain:altitude": 0.125
+   },
+   "model": "megamountain:item/altimeter_1"
+  },
+  {
+   "predicate": {
+    "megamountain:altitude": 0.25
+   },
+   "model": "megamountain:item/altimeter_2"
+  },
+  {
+   "predicate": {
+    "megamountain:altitude": 0.375
+   },
+   "model": "megamountain:item/altimeter_3"
+  },
+  {
+   "predicate": {
+    "megamountain:altitude": 0.5
+   },
+   "model": "megamountain:item/altimeter_4"
+  },
+  {
+   "predicate": {
+    "megamountain:altitude": 0.625
+   },
+   "model": "megamountain:item/altimeter_5"
+  },
+  {
+   "predicate": {
+    "megamountain:altitude": 0.75
+   },
+   "model": "megamountain:item/altimeter_6"
+  },
+  {
+   "predicate": {
+    "megamountain:altitude": 0.875
+   },
+   "model": "megamountain:item/altimeter_7"
+  }
+ ]
+}

@@ -1,0 +1,23 @@
+{
+ "display": {
+  "icon": {
+   "id": "megamountain:climbing_rope"
+  },
+  "title": {
+   "translate": "advancement.megamountain.helping_hand.title"
+  },
+  "description": {
+   "translate": "advancement.megamountain.helping_hand.description"
+  },
+  "frame": "task",
+  "show_toast": true,
+  "announce_to_chat": true,
+  "hidden": false
+ },
+ "criteria": {
+  "reached": {
+   "trigger": "minecraft:impossible"
+  }
+ },
+ "parent": "megamountain:rope_team"
+}

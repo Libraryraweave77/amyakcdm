@@ -1,0 +1,19 @@
+{
+ "variants": {
+  "facing=north": {
+   "model": "megamountain:block/tent"
+  },
+  "facing=east": {
+   "model": "megamountain:block/tent",
+   "y": 90
+  },
+  "facing=south": {
+   "model": "megamountain:block/tent",
+   "y": 180
+  },
+  "facing=west": {
+   "model": "megamountain:block/tent",
+   "y": 270
+  }
+ }
+}

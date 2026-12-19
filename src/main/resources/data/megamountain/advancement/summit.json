@@ -1,0 +1,23 @@
+{
+ "display": {
+  "icon": {
+   "id": "megamountain:summit_flag"
+  },
+  "title": {
+   "translate": "advancement.megamountain.summit.title"
+  },
+  "description": {
+   "translate": "advancement.megamountain.summit.description"
+  },
+  "frame": "challenge",
+  "show_toast": true,
+  "announce_to_chat": true,
+  "hidden": false
+ },
+ "criteria": {
+  "reached": {
+   "trigger": "minecraft:impossible"
+  }
+ },
+ "parent": "megamountain:death_zone"
+}
