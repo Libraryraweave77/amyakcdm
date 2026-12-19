@@ -1,0 +1,21 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "equipment",
+ "pattern": [
+  " I ",
+  "IUI",
+  " I "
+ ],
+ "key": {
+  "I": {
+   "item": "minecraft:iron_ingot"
+  },
+  "U": {
+   "item": "minecraft:sugar"
+  }
+ },
+ "result": {
+  "id": "megamountain:thermos",
+  "count": 1
+ }
+}

@@ -1,0 +1,24 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "equipment",
+ "pattern": [
+  "IBI",
+  " F ",
+  "III"
+ ],
+ "key": {
+  "I": {
+   "item": "minecraft:iron_ingot"
+  },
+  "B": {
+   "item": "minecraft:bucket"
+  },
+  "F": {
+   "item": "minecraft:flint_and_steel"
+  }
+ },
+ "result": {
+  "id": "megamountain:stove",
+  "count": 1
+ }
+}

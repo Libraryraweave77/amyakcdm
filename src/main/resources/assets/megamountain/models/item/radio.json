@@ -1,0 +1,18 @@
+{
+ "loader": "neoforge:separate_transforms",
+ "gui_light": "front",
+ "base": {
+  "parent": "megamountain:item/radio_3d"
+ },
+ "perspectives": {
+  "gui": {
+   "parent": "megamountain:item/radio_2d"
+  },
+  "ground": {
+   "parent": "megamountain:item/radio_2d"
+  },
+  "fixed": {
+   "parent": "megamountain:item/radio_2d"
+  }
+ }
+}

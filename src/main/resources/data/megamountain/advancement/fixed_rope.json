@@ -1,0 +1,23 @@
+{
+ "display": {
+  "icon": {
+   "id": "megamountain:fixed_rope"
+  },
+  "title": {
+   "translate": "advancement.megamountain.fixed_rope.title"
+  },
+  "description": {
+   "translate": "advancement.megamountain.fixed_rope.description"
+  },
+  "frame": "task",
+  "show_toast": true,
+  "announce_to_chat": true,
+  "hidden": false
+ },
+ "criteria": {
+  "reached": {
+   "trigger": "minecraft:impossible"
+  }
+ },
+ "parent": "megamountain:piton"
+}

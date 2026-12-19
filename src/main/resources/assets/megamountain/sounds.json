@@ -1,0 +1,210 @@
+{
+ "ambient.wind": {
+  "subtitle": "subtitles.megamountain.ambient.wind",
+  "sounds": [
+   {
+    "name": "megamountain:ambient/wind",
+    "stream": true,
+    "volume": 1.0
+   }
+  ]
+ },
+ "ambient.blizzard": {
+  "subtitle": "subtitles.megamountain.ambient.blizzard",
+  "sounds": [
+   {
+    "name": "megamountain:ambient/blizzard",
+    "stream": true,
+    "volume": 1.0
+   }
+  ]
+ },
+ "ambient.gust": {
+  "subtitle": "subtitles.megamountain.ambient.gust",
+  "sounds": [
+   "megamountain:ambient/gust1",
+   "megamountain:ambient/gust2",
+   "megamountain:ambient/gust3"
+  ]
+ },
+ "ambient.rumble": {
+  "subtitle": "subtitles.megamountain.ambient.rumble",
+  "sounds": [
+   "megamountain:ambient/rumble"
+  ]
+ },
+ "item.ice_axe.strike": {
+  "subtitle": "subtitles.megamountain.item.ice_axe.strike",
+  "sounds": [
+   "megamountain:item/axe_strike1",
+   "megamountain:item/axe_strike2",
+   "megamountain:item/axe_strike3",
+   "megamountain:item/axe_strike4"
+  ]
+ },
+ "item.rope.anchor": {
+  "subtitle": "subtitles.megamountain.item.rope.anchor",
+  "sounds": [
+   "megamountain:item/rope_anchor1",
+   "megamountain:item/rope_anchor2"
+  ]
+ },
+ "item.rope.catch": {
+  "subtitle": "subtitles.megamountain.item.rope.catch",
+  "sounds": [
+   "megamountain:item/rope_catch"
+  ]
+ },
+ "item.oxygen.breathe": {
+  "subtitle": "subtitles.megamountain.item.oxygen.breathe",
+  "sounds": [
+   "megamountain:item/oxygen_breathe"
+  ]
+ },
+ "item.oxygen.refill": {
+  "subtitle": "subtitles.megamountain.item.oxygen.refill",
+  "sounds": [
+   "megamountain:item/oxygen_refill"
+  ]
+ },
+ "item.oxygen.alarm": {
+  "subtitle": "subtitles.megamountain.item.oxygen.alarm",
+  "sounds": [
+   "megamountain:item/oxygen_alarm"
+  ]
+ },
+ "item.thermos.drink": {
+  "subtitle": "subtitles.megamountain.item.thermos.drink",
+  "sounds": [
+   "megamountain:item/thermos_drink"
+  ]
+ },
+ "item.altimeter.click": {
+  "subtitle": "subtitles.megamountain.item.altimeter.click",
+  "sounds": [
+   "megamountain:item/altimeter_click"
+  ]
+ },
+ "item.down.equip": {
+  "subtitle": "subtitles.megamountain.item.down.equip",
+  "sounds": [
+   "megamountain:item/down_equip"
+  ]
+ },
+ "block.flag.plant": {
+  "subtitle": "subtitles.megamountain.block.flag.plant",
+  "sounds": [
+   "megamountain:block/flag_plant"
+  ]
+ },
+ "block.flag.flap": {
+  "subtitle": "subtitles.megamountain.block.flag.flap",
+  "sounds": [
+   "megamountain:block/flag_flap1",
+   "megamountain:block/flag_flap2",
+   "megamountain:block/flag_flap3"
+  ]
+ },
+ "effect.heartbeat": {
+  "subtitle": "subtitles.megamountain.effect.heartbeat",
+  "sounds": [
+   "megamountain:effect/heartbeat"
+  ]
+ },
+ "hazard.avalanche": {
+  "subtitle": "subtitles.megamountain.hazard.avalanche",
+  "sounds": [
+   "megamountain:hazard/avalanche"
+  ]
+ },
+ "hazard.crack": {
+  "subtitle": "subtitles.megamountain.hazard.crack",
+  "sounds": [
+   "megamountain:hazard/crack"
+  ]
+ },
+ "hazard.rockfall": {
+  "subtitle": "subtitles.megamountain.hazard.rockfall",
+  "sounds": [
+   "megamountain:hazard/rockfall"
+  ]
+ },
+ "hazard.whumpf": {
+  "subtitle": "subtitles.megamountain.hazard.whumpf",
+  "sounds": [
+   "megamountain:hazard/whumpf"
+  ]
+ },
+ "ambient.storm_front": {
+  "subtitle": "subtitles.megamountain.ambient.storm_front",
+  "sounds": [
+   "megamountain:ambient/storm_front"
+  ]
+ },
+ "item.piton.hammer": {
+  "subtitle": "subtitles.megamountain.item.piton.hammer",
+  "sounds": [
+   "megamountain:item/piton_hammer1",
+   "megamountain:item/piton_hammer2",
+   "megamountain:item/piton_hammer3"
+  ]
+ },
+ "item.crampon.kick": {
+  "subtitle": "subtitles.megamountain.item.crampon.kick",
+  "sounds": [
+   "megamountain:item/crampon_kick1",
+   "megamountain:item/crampon_kick2",
+   "megamountain:item/crampon_kick3"
+  ]
+ },
+ "effect.pant": {
+  "subtitle": "subtitles.megamountain.effect.pant",
+  "sounds": [
+   "megamountain:effect/pant"
+  ]
+ },
+ "block.radio.static": {
+  "subtitle": "subtitles.megamountain.block.radio.static",
+  "sounds": [
+   "megamountain:block/radio_static"
+  ]
+ },
+ "block.stove.hiss": {
+  "subtitle": "subtitles.megamountain.block.stove.hiss",
+  "sounds": [
+   "megamountain:block/stove_hiss"
+  ]
+ },
+ "block.stove.sizzle": {
+  "subtitle": "subtitles.megamountain.block.stove.sizzle",
+  "sounds": [
+   "megamountain:block/stove_sizzle"
+  ]
+ },
+ "block.tent.pitch": {
+  "subtitle": "subtitles.megamountain.block.tent.pitch",
+  "sounds": [
+   "megamountain:block/tent_pitch"
+  ]
+ },
+ "item.snow_shovel.dig": {
+  "subtitle": "subtitles.megamountain.item.snow_shovel.dig",
+  "sounds": [
+   "megamountain:item/shovel_dig1",
+   "megamountain:item/shovel_dig2",
+   "megamountain:item/shovel_dig3"
+  ]
+ },
+ "item.rope.uncoil": {
+  "subtitle": "subtitles.megamountain.item.rope.uncoil",
+  "sounds": [
+   "megamountain:item/rope_uncoil"
+  ]
+ },
+ "item.rope.slide": {
+  "subtitle": "subtitles.megamountain.item.rope.slide",
+  "sounds": [
+   "megamountain:item/rope_slide"
+  ]
+ }
+}

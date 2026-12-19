@@ -1,0 +1,23 @@
+{
+ "display": {
+  "icon": {
+   "id": "megamountain:ice_axe"
+  },
+  "title": {
+   "translate": "advancement.megamountain.base_camp.title"
+  },
+  "description": {
+   "translate": "advancement.megamountain.base_camp.description"
+  },
+  "frame": "task",
+  "show_toast": true,
+  "announce_to_chat": true,
+  "hidden": false,
+  "background": "minecraft:textures/gui/advancements/backgrounds/stone.png"
+ },
+ "criteria": {
+  "reached": {
+   "trigger": "minecraft:impossible"
+  }
+ }
+}

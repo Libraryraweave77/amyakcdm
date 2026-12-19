@@ -1,0 +1,23 @@
+{
+ "display": {
+  "icon": {
+   "id": "megamountain:altimeter"
+  },
+  "title": {
+   "translate": "advancement.megamountain.descent.title"
+  },
+  "description": {
+   "translate": "advancement.megamountain.descent.description"
+  },
+  "frame": "challenge",
+  "show_toast": true,
+  "announce_to_chat": true,
+  "hidden": false
+ },
+ "criteria": {
+  "reached": {
+   "trigger": "minecraft:impossible"
+  }
+ },
+ "parent": "megamountain:summit"
+}

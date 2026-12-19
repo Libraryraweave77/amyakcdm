@@ -1,0 +1,41 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="megamountain"
+version="1.17.2"
+displayName="Mega Mountains"
+logoFile="megamountain.png"
+logoBlur=false
+enumExtensions="META-INF/enumextensions.json"
+description='''
+Colossal expedition mountains that tower far above the vanilla height limit: one distinct summit,
+knife-edge ridges, glaciers with crevasses, an icefall, rock bands, cornices, thin air and a
+normal route with camps, modelled on real mountaineering lines. Bring an ice axe, down suit,
+oxygen and a flag for the summit - and watch the weather.
+'''
+
+[[mixins]]
+config="megamountain.mixins.json"
+
+[[dependencies.megamountain]]
+modId="neoforge"
+type="required"
+versionRange="[21.1,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.megamountain]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.22)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.megamountain]]
+modId="voicechat"
+type="optional"
+versionRange="*"
+ordering="NONE"
+side="BOTH"

@@ -1,0 +1,13 @@
+{
+  "entries": [
+    {
+      "enum": "net/minecraft/client/model/HumanoidModel$ArmPose",
+      "name": "MEGAMOUNTAIN_CLIMB",
+      "constructor": "(ZLnet/neoforged/neoforge/client/IArmPoseTransformer;)V",
+      "parameters": {
+        "class": "megamountain/client/ClimbPose",
+        "field": "CLIMB"
+      }
+    }
+  ]
+}

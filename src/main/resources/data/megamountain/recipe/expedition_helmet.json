@@ -1,0 +1,16 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "equipment",
+ "ingredients": [
+  {
+   "item": "megamountain:climbing_helmet"
+  },
+  {
+   "item": "megamountain:oxygen_mask"
+  }
+ ],
+ "result": {
+  "id": "megamountain:expedition_helmet",
+  "count": 1
+ }
+}

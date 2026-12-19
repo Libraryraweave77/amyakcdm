@@ -1,0 +1,23 @@
+{
+ "display": {
+  "icon": {
+   "id": "minecraft:campfire"
+  },
+  "title": {
+   "translate": "advancement.megamountain.shelter.title"
+  },
+  "description": {
+   "translate": "advancement.megamountain.shelter.description"
+  },
+  "frame": "task",
+  "show_toast": true,
+  "announce_to_chat": true,
+  "hidden": false
+ },
+ "criteria": {
+  "reached": {
+   "trigger": "minecraft:impossible"
+  }
+ },
+ "parent": "megamountain:base_camp"
+}
