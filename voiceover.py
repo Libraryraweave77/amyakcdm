@@ -227,10 +227,38 @@ async def speak(text: str, voice: str, rate: str, audio: Path) -> None:
             await asyncio.sleep(3 * (attempt + 1))
 
 
+def find_ffmpeg() -> str | None:
+    """Use the system ffmpeg, or the copy that the imageio-ffmpeg package ships."""
+    found = shutil.which("ffmpeg")
+    if not found:
+        try:
+            import imageio_ffmpeg
+
+            found = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            found = None
+    return found
+
+
 def ffmpeg(*args: str) -> None:
-    result = subprocess.run(["ffmpeg", "-v", "error", "-y", *args], capture_output=True, text=True)
+    result = subprocess.run(
+        [find_ffmpeg(), "-v", "error", "-y", *args],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
     if result.returncode:
         sys.exit(f"ffmpeg failed:\n{result.stderr.strip()}")
+
+
+def audio_seconds(audio: Path) -> float:
+    info = subprocess.run(
+        [find_ffmpeg(), "-hide_banner", "-i", str(audio)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    ).stderr
+    match = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", info)
+    if not match:
+        sys.exit(f"Could not read {audio}; delete it and run again.")
+    hours, minutes, seconds = match.groups()
+    return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
 
 
 def build_video(pages: list[tuple[Path, Path | None]], video: Path, size: str, pause: float, silent: float) -> None:
@@ -245,10 +273,7 @@ def build_video(pages: list[tuple[Path, Path | None]], video: Path, size: str, p
         for index, (image, audio) in enumerate(pages):
             if audio:
                 sound = ["-i", str(audio)]
-                seconds = float(subprocess.run(
-                    ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(audio)],
-                    capture_output=True, text=True, check=True,
-                ).stdout) + pause
+                seconds = audio_seconds(audio) + pause
             else:  # page without text: show it in silence
                 sound = ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
                 seconds = silent
@@ -260,8 +285,10 @@ def build_video(pages: list[tuple[Path, Path | None]], video: Path, size: str, p
                 str(part),
             )
             parts.append(part)
+            print(f"  video: page {index + 1} of {len(pages)}", flush=True)
+        # Names relative to the list file, so odd characters in the temp path cannot break it.
         listing = Path(tmp) / "parts.txt"
-        listing.write_text("".join(f"file '{part}'\n" for part in parts))
+        listing.write_text("".join(f"file '{part.name}'\n" for part in parts))
         ffmpeg("-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy", "-movflags", "+faststart", str(video))
 
 
@@ -279,7 +306,7 @@ async def run(args) -> None:
     images = find_images(folder)
     if not images:
         sys.exit(f"No images ({', '.join(sorted(IMAGE_TYPES))}) found in {folder}")
-    if not args.no_video and not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+    if not args.no_video and not find_ffmpeg():
         sys.exit("ffmpeg is required to build the video (or pass --no-video for audio only).")
     if not re.fullmatch(r"\d+x\d+", args.size.lower()):
         sys.exit("--size must look like 1920x1080")
@@ -319,12 +346,12 @@ async def run(args) -> None:
             print(f"  {image.name}: {audio.name} already exists, kept")
             continue
         await speak(text, voice, args.rate, audio)
-        print(f"  {image.name} -> {audio.name}")
+        print(f"  {image.name} -> {audio.name}", flush=True)
 
     if not args.no_video:
         video = out / "video.mp4"
         build_video(pages, video, args.size, args.pause, args.silent_seconds)
-        print(f"Video: {video}")
+        print(f"Video: {video}", flush=True)
 
 
 def main() -> None:

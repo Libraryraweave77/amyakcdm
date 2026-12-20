@@ -14,21 +14,29 @@ No API keys or accounts are needed:
 
 Translation and speech need an internet connection.
 
-## Setup
+## Windows: double-click
+
+1. Install [Python](https://www.python.org/downloads/) 3.10 or newer, ticking
+   "Add python.exe to PATH" in its installer.
+2. Double-click `install.bat` once. It downloads the dependencies into a `.venv`
+   folder next to the program, including a copy of ffmpeg.
+3. Double-click `run.bat` to open the program. Choose the folder with your pages,
+   the languages and the voice, then press **Create video**.
+
+## Other systems and the command line
 
 ```
 pip install -r requirements.txt
+python gui.py
 ```
 
-`ffmpeg` must be installed for the video.
-
-## Usage
+The window is a front end for `voiceover.py`, which can also be used directly:
 
 ```
 python voiceover.py path/to/pages --lang en
 python voiceover.py path/to/pages --lang en --page-lang ja
 python voiceover.py path/to/pages --lang fr --page-lang en --size 1080x1920
-python voiceover.py path/to/pages --voice de-DE-TanjaNeural --rate -10%
+python voiceover.py path/to/pages --voice de-DE-TanjaNeural --rate=-10%
 python voiceover.py --list-voices
 ```
 
