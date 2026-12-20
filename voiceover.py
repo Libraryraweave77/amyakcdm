@@ -7,7 +7,9 @@ free Google Translate endpoint when needed, and spoken with Microsoft neural voi
 
 import argparse
 import asyncio
+import functools
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -16,6 +18,7 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import edge_tts
@@ -36,6 +39,14 @@ OCR_MODELS = {
 }
 TRANSLATE_CODES = {"zh": "zh-CN", "he": "iw", "nb": "no", "fil": "tl"}
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
+# The free voice service throttles heavier use, so stay modest.
+VOICES_AT_ONCE = 3
+# Still pages need few frames; 10 per second encodes about three times faster than 30.
+VIDEO_FPS = "10"
+
+
+class Failure(Exception):
+    """Something outside the program went wrong; the message is shown to the user."""
 
 
 def natural_key(path: Path):
@@ -50,9 +61,8 @@ def find_images(folder: Path) -> list[Path]:
     )
 
 
-async def pick_voice(lang: str) -> str:
+def pick_voice(voices: list[dict], lang: str) -> str:
     """Choose a neural voice for a language ("fr") or locale ("pt-BR")."""
-    voices = await edge_tts.list_voices()
     wanted = lang.lower()
     matches = [
         v for v in voices
@@ -70,6 +80,14 @@ async def pick_voice(lang: str) -> str:
         "Multilingual" not in v["ShortName"],
     ))
     return matches[0]["ShortName"]
+
+
+def backup_voices(voices: list[dict], voice: str) -> list[str]:
+    """Multilingual voices that can stand in for any language, same gender first."""
+    gender = next((v["Gender"] for v in voices if v["ShortName"] == voice), None)
+    spare = [v for v in voices if "Multilingual" in v["ShortName"] and v["ShortName"] != voice]
+    spare.sort(key=lambda v: (v["Gender"] != gender, not v["Locale"].startswith("en-US")))
+    return [v["ShortName"] for v in spare[:2]]
 
 
 def load_reader(page_lang: str):
@@ -171,28 +189,78 @@ def read_page(reader, image: Path, left_to_right: bool) -> str:
     return "\n".join(b["text"] for b in ordered)
 
 
-def translate(text: str, page_lang: str, lang: str) -> str:
-    """Translate with Google Translate's free endpoint, which needs no key."""
+def fetch_json(url: str, form: dict | None = None):
+    request = urllib.request.Request(
+        url, data=urllib.parse.urlencode(form).encode() if form else None,
+        headers={"User-Agent": "Mozilla/5.0"},
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.load(response)
 
+
+def google(text: str, source: str, target: str) -> str:
+    query = urllib.parse.urlencode({"client": "gtx", "sl": source, "tl": target, "dt": "t"})
+    reply = fetch_json(f"https://translate.googleapis.com/translate_a/single?{query}", {"q": text})
+    return "".join(segment[0] or "" for segment in reply[0])
+
+
+def google_extension(text: str, source: str, target: str) -> str:
+    query = urllib.parse.urlencode({"client": "dict-chrome-ex", "sl": source, "tl": target})
+    reply = fetch_json(f"https://clients5.google.com/translate_a/t?{query}", {"q": text})
+    if not (isinstance(reply, list) and reply and isinstance(reply[0], str)):
+        raise ValueError("unexpected reply")
+    return reply[0]
+
+
+def mymemory(text: str, source: str, target: str) -> str:
+    codes = {"iw": "he", "no": "nb"}
+    pair = f"{codes.get(source, source)}|{codes.get(target, target)}"
+    # At most 500 characters per request.
+    groups, group = [], ""
+    for line in text.split("\n"):
+        if group and len(group) + len(line) > 400:
+            groups.append(group)
+            group = ""
+        group += ("\n" if group else "") + line
+    groups.append(group)
+    translated = []
+    for group in groups:
+        query = urllib.parse.urlencode({"q": group, "langpair": pair})
+        reply = fetch_json(f"https://api.mymemory.translated.net/get?{query}")
+        result = reply["responseData"]["translatedText"]
+        if str(reply.get("responseStatus")) != "200" or "MYMEMORY WARNING" in result:
+            raise ValueError("daily limit reached")
+        translated.append(result)
+    return "\n".join(translated)
+
+
+# Free translators that need no key. Each throttles on its own, so when one
+# refuses, the next takes over and stays in use.
+TRANSLATORS = [google, google_extension, mymemory]
+translator_in_use = 0
+
+
+def translate(text: str, page_lang: str, lang: str) -> str:
     def code(name: str) -> str:
         return TRANSLATE_CODES.get(name.split("-")[0].lower(), name.split("-")[0].lower())
 
-    query = urllib.parse.urlencode({"client": "gtx", "sl": code(page_lang), "tl": code(lang), "dt": "t"})
+    source, target = code(page_lang), code(lang)
 
     def ask(part: str) -> str:
-        request = urllib.request.Request(
-            f"https://translate.googleapis.com/translate_a/single?{query}",
-            data=urllib.parse.urlencode({"q": part}).encode(),
-            headers={"User-Agent": "Mozilla/5.0"},
-        )
-        for attempt in range(4):
-            try:
-                with urllib.request.urlopen(request, timeout=30) as response:
-                    return "".join(segment[0] or "" for segment in json.load(response)[0])
-            except Exception as error:
-                if attempt == 3:
-                    sys.exit(f"Translation failed: {error}\nRun the same command again to continue.")
-                time.sleep(3 * (attempt + 1))
+        global translator_in_use
+        error = None
+        for wait in (10, None):
+            for step in range(len(TRANSLATORS)):
+                choice = (translator_in_use + step) % len(TRANSLATORS)
+                try:
+                    result = TRANSLATORS[choice](part, source, target)
+                    translator_in_use = choice
+                    return result
+                except Exception as problem:
+                    error = problem
+            if wait:
+                time.sleep(wait)
+        raise Failure(f"translation failed ({error})")
 
     chunks, chunk = [], ""
     for line in text.split("\n"):
@@ -206,27 +274,58 @@ def translate(text: str, page_lang: str, lang: str) -> str:
     for chunk in chunks:
         before, after = chunk.split("\n"), ask(chunk).split("\n")
         if len(before) == len(after):
-            # The endpoint occasionally hands a line back untranslated; ask again for those.
+            # A translator occasionally hands a line back untranslated; ask again for those.
             after = [ask(b) if a.strip() == b.strip() else a for b, a in zip(before, after)]
         translated += after
     return "\n".join(line.strip() for line in translated).strip()
 
 
-async def speak(text: str, voice: str, rate: str, audio: Path) -> None:
-    """Synthesize speech, retrying because the voice service drops connections now and then."""
+async def synthesize(text: str, voice: str, rate: str, audio: Path) -> None:
     partial = audio.with_suffix(".part")
-    for attempt in range(4):
+    try:
+        await edge_tts.Communicate(text, voice, rate=rate).save(str(partial))
+        if not partial.stat().st_size:
+            raise edge_tts.exceptions.NoAudioReceived("empty audio")
+        partial.replace(audio)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+async def speak(text: str, voice: str, rate: str, audio: Path, backups: list[str]) -> str | None:
+    """Voice the text and return the voice used, or None if nothing in it can be spoken.
+
+    The free service drops requests in bursts, sometimes for one voice only, so try
+    patiently and then let a multilingual voice stand in rather than lose the run.
+    """
+    error = None
+    unspeakable = False
+    for attempt in range(5):
         try:
-            await edge_tts.Communicate(text, voice, rate=rate).save(str(partial))
-            partial.replace(audio)
-            return
-        except Exception as error:
-            partial.unlink(missing_ok=True)
-            if attempt == 3:
-                sys.exit(f"The voice service failed for {audio.name}: {error}\nRun the same command again to continue.")
-            await asyncio.sleep(3 * (attempt + 1))
+            await synthesize(text, voice, rate, audio)
+            return voice
+        except edge_tts.exceptions.NoAudioReceived:
+            unspeakable = True  # e.g. only symbols, or a script this voice cannot read
+            break
+        except Exception as problem:
+            error = problem
+            await asyncio.sleep(2 * (attempt + 1))
+    for backup in backups:
+        for attempt in range(2):
+            try:
+                await synthesize(text, backup, rate, audio)
+                return backup
+            except edge_tts.exceptions.NoAudioReceived:
+                unspeakable = True
+                break
+            except Exception as problem:
+                error = problem
+                await asyncio.sleep(3)
+    if unspeakable:
+        return None
+    raise Failure(f"the voice service kept failing ({type(error).__name__})")
 
 
+@functools.lru_cache
 def find_ffmpeg() -> str | None:
     """Use the system ffmpeg, or the copy that the imageio-ffmpeg package ships."""
     found = shutil.which("ffmpeg")
@@ -244,19 +343,21 @@ def ffmpeg(*args: str) -> None:
     result = subprocess.run(
         [find_ffmpeg(), "-v", "error", "-y", *args],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     if result.returncode:
-        sys.exit(f"ffmpeg failed:\n{result.stderr.strip()}")
+        raise Failure(f"ffmpeg failed:\n{result.stderr.strip()}")
 
 
 def audio_seconds(audio: Path) -> float:
     info = subprocess.run(
         [find_ffmpeg(), "-hide_banner", "-i", str(audio)],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     ).stderr
     match = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", info)
     if not match:
-        sys.exit(f"Could not read {audio}; delete it and run again.")
+        raise Failure(f"Could not read {audio}; delete it and run again.")
     hours, minutes, seconds = match.groups()
     return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
 
@@ -269,23 +370,29 @@ def build_video(pages: list[tuple[Path, Path | None]], video: Path, size: str, p
         f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,format=yuv420p"
     )
     with tempfile.TemporaryDirectory() as tmp:
-        parts = []
-        for index, (image, audio) in enumerate(pages):
+        parts = [Path(tmp) / f"{index:05}.mp4" for index in range(len(pages))]
+
+        def encode(index: int) -> None:
+            image, audio = pages[index]
             if audio:
                 sound = ["-i", str(audio)]
                 seconds = audio_seconds(audio) + pause
             else:  # page without text: show it in silence
                 sound = ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
                 seconds = silent
-            part = Path(tmp) / f"{index:05}.mp4"
             ffmpeg(
-                "-loop", "1", "-framerate", "30", "-i", str(image), *sound,
+                "-loop", "1", "-framerate", VIDEO_FPS, "-i", str(image), *sound,
                 "-vf", fit, "-af", "apad", "-t", f"{seconds:.3f}",
-                "-c:v", "libx264", "-tune", "stillimage", "-c:a", "aac", "-ar", "48000", "-ac", "2",
-                str(part),
+                "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage",
+                "-c:a", "aac", "-ar", "48000", "-ac", "2",
+                str(parts[index]),
             )
-            parts.append(part)
-            print(f"  video: page {index + 1} of {len(pages)}", flush=True)
+
+        # Each encode already uses a couple of cores, so run half as many as there are.
+        workers = max(1, min(4, (os.cpu_count() or 2) // 2))
+        with ThreadPoolExecutor(workers) as pool:
+            for done, _ in enumerate(pool.map(encode, range(len(pages))), 1):
+                print(f"  video: page {done} of {len(pages)}", flush=True)
         # Names relative to the list file, so odd characters in the temp path cannot break it.
         listing = Path(tmp) / "parts.txt"
         listing.write_text("".join(f"file '{part.name}'\n" for part in parts))
@@ -313,14 +420,25 @@ async def run(args) -> None:
 
     out = Path(args.out).expanduser() if args.out else folder / "voiceover"
     out.mkdir(parents=True, exist_ok=True)
-    voice = args.voice or await pick_voice(args.lang)
+    try:
+        voices = await edge_tts.list_voices()
+    except Exception as error:
+        sys.exit(f"Could not reach the voice service ({type(error).__name__}). Check your internet connection.")
+    voice = args.voice or pick_voice(voices, args.lang)
+    backups = backup_voices(voices, voice)
     page_lang = (args.page_lang or args.lang).split("-")[0].lower()
     needs_translation = page_lang != args.lang.split("-")[0].lower()
-    print(f"{len(images)} images, voice {voice}, output in {out}")
+    print(f"{len(images)} images, voice {voice}, output in {out}", flush=True)
 
     reader = None
-    pages: list[tuple[Path, Path | None]] = []
-    for image in images:
+    reading = asyncio.Lock()  # reading a page already uses every core
+    translating = asyncio.Lock()  # the free translator rejects requests made side by side
+    voicing = asyncio.Semaphore(VOICES_AT_ONCE)
+    notes: list[str] = []
+
+    async def narrate(image: Path) -> Path | None:
+        """Write the script and the audio of one page; return the audio, or None for a silent page."""
+        nonlocal reader
         script_file = out / f"{image.stem}.txt"
         own_script = image.with_suffix(".txt")
         if own_script.exists():
@@ -328,29 +446,58 @@ async def run(args) -> None:
         elif script_file.exists() and not args.overwrite:
             text = script_file.read_text(encoding="utf-8").strip()
         else:
-            if reader is None:
-                reader = load_reader(page_lang)
-            text = read_page(reader, image, args.left_to_right)
+            async with reading:
+                if reader is None:
+                    reader = await asyncio.to_thread(load_reader, page_lang)
+                text = await asyncio.to_thread(read_page, reader, image, args.left_to_right)
             if text and needs_translation:
-                text = translate(text, page_lang, args.lang)
+                async with translating:
+                    text = await asyncio.to_thread(translate, text, page_lang, args.lang)
         script_file.write_text(text + "\n" if text else "", encoding="utf-8")
 
         audio = out / f"{image.stem}.mp3"
         if not text:
             audio.unlink(missing_ok=True)
-            pages.append((image, None))
-            print(f"  {image.name}: no text found, shown without narration")
-            continue
-        pages.append((image, audio))
+            print(f"  {image.name}: no text found, shown without narration", flush=True)
+            return None
         if audio.exists() and audio.stat().st_size and not args.overwrite:
-            print(f"  {image.name}: {audio.name} already exists, kept")
-            continue
-        await speak(text, voice, args.rate, audio)
+            print(f"  {image.name}: {audio.name} already exists, kept", flush=True)
+            return audio
+        async with voicing:
+            used = await speak(text, voice, args.rate, audio, backups)
+        if used is None:
+            audio.unlink(missing_ok=True)
+            print(f"  {image.name}: nothing the voice can say, shown without narration", flush=True)
+            return None
+        if used != voice:
+            notes.append(
+                f"{image.name} was voiced by {used} because {voice} was not answering. "
+                f"To redo it later, delete {audio.name} and run again."
+            )
         print(f"  {image.name} -> {audio.name}", flush=True)
+        return audio
+
+    async def attempt(image: Path):
+        try:
+            return await narrate(image)
+        except Failure as failure:
+            print(f"  {image.name}: {failure}", flush=True)
+            return failure
+
+    # Pages are worked on side by side; a failed page does not stop the others.
+    results = await asyncio.gather(*(attempt(image) for image in images))
+    for note in notes:
+        print(f"Note: {note}", flush=True)
+    failed = [image.name for image, result in zip(images, results) if isinstance(result, Failure)]
+    if failed:
+        sys.exit(
+            f"{len(failed)} of {len(images)} pages are not done yet: {', '.join(failed)}.\n"
+            "Everything else is saved. Run the same command again to finish them."
+        )
 
     if not args.no_video:
         video = out / "video.mp4"
-        build_video(pages, video, args.size, args.pause, args.silent_seconds)
+        await asyncio.to_thread(build_video, list(zip(images, results)), video, args.size, args.pause, args.silent_seconds)
         print(f"Video: {video}", flush=True)
 
 
@@ -369,7 +516,10 @@ def main() -> None:
     parser.add_argument("--no-video", action="store_true", help="only write the audio files")
     parser.add_argument("--overwrite", action="store_true", help="re-read the pages and regenerate audio that already exists")
     parser.add_argument("--list-voices", action="store_true", help="print all available voices and exit")
-    asyncio.run(run(parser.parse_args()))
+    try:
+        asyncio.run(run(parser.parse_args()))
+    except Failure as failure:
+        sys.exit(str(failure))
 
 
 if __name__ == "__main__":

@@ -9,10 +9,15 @@ No API keys or accounts are needed:
 - the text on each page is read on your own computer (the reading model, about
   100 MB, is downloaded once on first use);
 - it is translated, if you ask for another language, through Google Translate's
-  free endpoint;
+  free endpoint (with two other free translators as stand-ins when it refuses);
 - it is spoken with Microsoft's neural voices through `edge-tts` (70+ languages).
 
-Translation and speech need an internet connection.
+Translation and speech need an internet connection. These free services drop or
+refuse requests now and then, so the program retries, and several pages are
+voiced at once to save time. If the chosen voice keeps failing, a multilingual
+voice stands in for that page and a note at the end tells you which `.mp3` to
+delete if you want it redone. Pages that still fail are listed; running again
+finishes only those.
 
 ## Windows: double-click
 
