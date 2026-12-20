@@ -139,7 +139,6 @@ def slug(name: str) -> str:
 def prepare(source: str, name: str, target: Path | None) -> tuple[Path, Path, bool]:
     """Pick the folder; say whether it already holds the pages of this same source."""
     folder = target or Path.home() / "Manga" / slug(name)
-    folder.mkdir(parents=True, exist_ok=True)
     marker = folder / "source.txt"
     done = marker.exists() and marker.read_text(encoding="utf-8").strip() == source
     return folder, marker, done
@@ -178,6 +177,7 @@ def from_url(url: str, target: Path | None = None, log=print) -> Path:
 
     log(f"Downloading from {parts.netloc} ...")
     images, links = read_listing(start)
+    folder.mkdir(parents=True, exist_ok=True)
     last = max((page_number(link, parts) for link in links), default=0)
     found: list[tuple[Path, str, int]] = []
     seen: set[str] = set()
@@ -249,6 +249,8 @@ def from_saved(html_file: str, target: Path | None = None, log=print) -> Path:
             if page:
                 found.append((local, *page))
             break
+    if found:
+        folder.mkdir(parents=True, exist_ok=True)
     saved = number_pages(folder, found, move=False)
     if not saved:
         raise DownloadError(
