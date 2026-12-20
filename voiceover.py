@@ -53,7 +53,7 @@ LOOKALIKES = {
     "A": "АД", "B": "В", "C": "С", "E": "Е", "H": "Н", "K": "К", "M": "М", "O": "О",
     "P": "Р", "T": "Т", "X": "Х", "Y": "У", "Z": "З", "b": "ь",
     "Α": "АД", "Β": "В", "Ε": "Е", "Η": "Н", "Κ": "К", "Μ": "М", "Ο": "О", "Ρ": "Р",
-    "Τ": "Т", "Χ": "Х", "Υ": "У", "Δ": "Д",
+    "Τ": "Т", "Χ": "Х", "Υ": "У", "Δ": "Д", "γ": "г",
     "0": "О", "3": "З", "4": "ЧДА", "6": "Б",
 }
 # Cyrillic letters that comic fonts make the reader mix up.
@@ -143,7 +143,7 @@ class Fixer:
             word = self.lookalikes(word)
         if not self.words or not word.isalpha() or self.count(word):
             return word
-        if score < 0.8 and len(word) >= 4:
+        if score < 0.9 and len(word) >= 2:
             swaps = (
                 word[:i] + (other.upper() if c.isupper() else other) + word[i + 1:]
                 for i, c in enumerate(word) for other in CONFUSED.get(c.lower(), "")
@@ -174,6 +174,11 @@ class Fixer:
             fixed = self.best("".join(combo) for combo in itertools.product(*choices))
             if fixed:
                 return fixed
+        # A stray look-alike squeezed into a word: СЮOДА.
+        extra = [i for i, c in enumerate(word) if c in LOOKALIKES or c.upper() in LOOKALIKES]
+        fixed = self.best("".join(o[0] for j, o in enumerate(choices) if j != i) for i in extra)
+        if fixed and len(word) >= 4:
+            return fixed
         had_cyrillic = any("\u0400" <= c <= "\u04ff" for c in word)
         if had_cyrillic or word.isalpha():
             return "".join(options[0] for options in choices)
@@ -287,6 +292,9 @@ def read_page(reader, image: Path, left_to_right: bool) -> str:
         else:
             members.sort(key=lambda m: m["y0"])
         text = sentence_case(join_lines([m["text"] for m in members]))
+        text = re.sub(r",(?=[^\W\d])", ", ", text)
+        if fixer.cyrillic and not re.search("[\u0400-\u04ff]", text):
+            continue  # clocks, signs and noise in another alphabet
         if sum(c.isalnum() for c in text) < 2 or not any(c.isalpha() for c in text):
             continue  # stray marks, most sound effects, numbers on signs and plates
         if text[-1].isalnum():
