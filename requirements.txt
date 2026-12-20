@@ -1,2 +1,3 @@
 edge-tts>=7.0
-anthropic>=0.40
+rapidocr>=3.10
+onnxruntime>=1.18

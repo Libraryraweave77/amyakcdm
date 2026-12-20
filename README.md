@@ -2,8 +2,17 @@
 
 `voiceover.py` narrates every image in a folder, in filename order (`1.png`, `2.png`,
 … `10.png`), and builds one video in which each page stays on screen while its
-narration plays. Speech uses Microsoft's neural voices through `edge-tts`, which
-needs no account and covers 70+ languages.
+narration plays.
+
+No API keys or accounts are needed:
+
+- the text on each page is read on your own computer (the reading model, about
+  100 MB, is downloaded once on first use);
+- it is translated, if you ask for another language, through Google Translate's
+  free endpoint;
+- it is spoken with Microsoft's neural voices through `edge-tts` (70+ languages).
+
+Translation and speech need an internet connection.
 
 ## Setup
 
@@ -17,22 +26,27 @@ pip install -r requirements.txt
 
 ```
 python voiceover.py path/to/pages --lang en
-python voiceover.py path/to/pages --lang fr --prompt "dramatic, suspenseful tone"
-python voiceover.py path/to/pages --voice de-DE-TanjaNeural --rate -10% --size 1080x1920
+python voiceover.py path/to/pages --lang en --page-lang ja
+python voiceover.py path/to/pages --lang fr --page-lang en --size 1080x1920
+python voiceover.py path/to/pages --voice de-DE-TanjaNeural --rate -10%
 python voiceover.py --list-voices
 ```
+
+`--lang` is the language you want to hear. Add `--page-lang` when the pages are
+printed in a different language (for example raw Japanese pages narrated in English).
 
 The result is `voiceover/video.mp4` inside the image folder (change with `--out`),
 next to one `<name>.mp3` and `<name>.txt` (the spoken text) per page.
 
-What is said for a page comes from:
+## How pages are read
 
-1. `<name>.txt` next to the image, if you wrote one (e.g. `1.txt` for `1.png`).
-2. Otherwise a vision model reads the page and narrates it as a story in the chosen
-   language, translating the dialogue. This needs `ANTHROPIC_API_KEY` in the
-   environment; pick the model with `--model`. Panels are read right to left unless
-   you pass `--left-to-right`.
+Speech bubbles are read from the top of the page down, right to left as in manga
+(pass `--left-to-right` for western comics and webtoons); vertical Japanese text is
+handled. The order is worked out from bubble positions, not panel borders, so an
+unusual layout can come out in the wrong order. Pages without text are shown in
+silence for a few seconds (`--silent-seconds`).
 
-Re-running keeps existing scripts and audio, so you can edit a generated
-`voiceover/<name>.txt`, delete its `.mp3`, and run again to rebuild the video.
-Use `--overwrite` to regenerate everything.
+To correct a page, edit `voiceover/<name>.txt`, delete its `.mp3`, and run the same
+command again; only that page is re-voiced and the video is rebuilt. You can also
+write the narration yourself in `<name>.txt` next to the image (e.g. `1.txt` for
+`1.png`), which is then used as is. `--overwrite` re-reads every page.

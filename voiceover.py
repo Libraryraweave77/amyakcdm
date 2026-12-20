@@ -1,32 +1,41 @@
 #!/usr/bin/env python3
-"""Narrate every image (manga page) in a folder, in filename order, and build a video."""
+"""Narrate every image (manga page) in a folder, in filename order, and build a video.
+
+No API keys: the text on each page is read on this computer, translated with the
+free Google Translate endpoint when needed, and spoken with Microsoft neural voices.
+"""
 
 import argparse
 import asyncio
-import base64
-import os
+import json
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 import edge_tts
 
-IMAGE_TYPES = {
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".webp": "image/webp",
-}
-DEFAULT_MODEL = "claude-sonnet-4-5"
+IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 # Languages whose main locale is not simply "<lang>-<LANG>".
 MAIN_LOCALES = {
     "en": "en-us", "zh": "zh-cn", "ja": "ja-jp", "ko": "ko-kr", "hi": "hi-in",
     "ar": "ar-sa", "uk": "uk-ua", "cs": "cs-cz", "da": "da-dk", "el": "el-gr",
     "sv": "sv-se", "he": "he-il", "vi": "vi-vn", "fa": "fa-ir", "nb": "nb-no",
 }
+# Page languages the default reader does not cover, and the script-specific model to use.
+OCR_MODELS = {
+    "ko": "korean", "th": "th", "el": "el", "ar": "arabic", "fa": "arabic", "ur": "arabic",
+    "ru": "eslav", "uk": "eslav", "be": "eslav",
+    "bg": "cyrillic", "sr": "cyrillic", "mk": "cyrillic", "kk": "cyrillic", "mn": "cyrillic",
+    "hi": "devanagari", "mr": "devanagari", "ne": "devanagari", "ta": "ta", "te": "te",
+}
+TRANSLATE_CODES = {"zh": "zh-CN", "he": "iw", "nb": "no", "fil": "tl"}
+CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 
 
 def natural_key(path: Path):
@@ -63,43 +72,159 @@ async def pick_voice(lang: str) -> str:
     return matches[0]["ShortName"]
 
 
-def describe_image(client, model: str, image: Path, args, previous: list[str]) -> str:
-    """Ask a vision model to write the narration for one manga page."""
-    order = "left to right" if args.left_to_right else "right to left"
-    prompt = (
-        f"You are narrating a manga for a video. Write the voiceover for this page in the "
-        f"language '{args.lang}', translating any text on the page. Follow the panels top to "
-        f"bottom and {order}. Tell what happens like a storyteller, weaving in the dialogue and "
-        "saying who speaks when it is clear; skip sound effects unless they matter. It will be "
-        "read aloud by one voice, so write flowing spoken prose with no headings, lists, "
-        "markdown, panel numbers or stage directions. Reply with the narration only."
-    )
-    if args.prompt:
-        prompt += f"\nExtra guidance: {args.prompt}"
-    if previous:
-        prompt += (
-            "\nThis page continues the story. Carry on smoothly from the narration so far, "
-            "keeping names consistent and not repeating it:\n" + "\n".join(previous[-3:])
+def load_reader(page_lang: str):
+    from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
+
+    # The default model reads Chinese, Japanese and the Latin-alphabet languages.
+    params = {"Global.log_level": "error"}
+    if page_lang in OCR_MODELS:
+        params.update({
+            "Rec.ocr_version": OCRVersion.PPOCRV5,
+            "Rec.model_type": ModelType.MOBILE,
+            "Rec.lang_type": LangRec(OCR_MODELS[page_lang]),
+        })
+    return RapidOCR(params=params)
+
+
+def join_lines(lines: list[str]) -> str:
+    text = ""
+    for line in lines:
+        if not text or CJK.search(text[-1] + line[:1]):
+            text += line
+        elif text.endswith("-") and len(text) > 1 and text[-2].isalpha():
+            text = text[:-1] + line  # word broken across two lines
+        else:
+            text += " " + line
+    return text
+
+
+def sentence_case(text: str) -> str:
+    """Manga lettering is all capitals, which voices tend to shout or spell out."""
+    letters = [c for c in text if c.isalpha()]
+    if not letters or sum(c.isupper() for c in letters) < 0.8 * len(letters):
+        return text
+    text = re.sub(r"(^|[.!?…]\s+)(\w)", lambda m: m.group(1) + m.group(2).upper(), text.lower())
+    return re.sub(r"\bi\b", "I", text)
+
+
+def read_page(reader, image: Path, left_to_right: bool) -> str:
+    """Read the speech bubbles of one page in reading order."""
+    result = reader(str(image))
+    if result.boxes is None:
+        return ""
+    lines = []
+    for box, text, score in zip(result.boxes, result.txts, result.scores):
+        text = text.strip()
+        if score < 0.6 or not text:
+            continue
+        xs, ys = [p[0] for p in box], [p[1] for p in box]
+        x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
+        lines.append({"x0": x0, "y0": y0, "x1": x1, "y1": y1, "text": text,
+                      "size": min(x1 - x0, y1 - y0), "vertical": y1 - y0 > 1.5 * (x1 - x0)})
+
+    # Lines that nearly touch belong to the same speech bubble.
+    group = list(range(len(lines)))
+
+    def root(i: int) -> int:
+        while group[i] != i:
+            group[i] = group[group[i]]
+            i = group[i]
+        return i
+
+    for i, a in enumerate(lines):
+        for j in range(i):
+            b = lines[j]
+            reach = 0.8 * (a["size"] + b["size"]) / 2
+            gap_x = max(a["x0"], b["x0"]) - min(a["x1"], b["x1"])
+            gap_y = max(a["y0"], b["y0"]) - min(a["y1"], b["y1"])
+            if gap_x < reach and gap_y < reach:
+                group[root(i)] = root(j)
+
+    bubbles = []
+    for g in {root(i) for i in range(len(lines))}:
+        members = [line for i, line in enumerate(lines) if root(i) == g]
+        if sum(m["vertical"] for m in members) * 2 > len(members):
+            members.sort(key=lambda m: -m["x1"])  # vertical columns run right to left
+        else:
+            members.sort(key=lambda m: m["y0"])
+        text = sentence_case(join_lines([m["text"] for m in members]))
+        if sum(c.isalnum() for c in text) < 2:
+            continue  # stray marks and most sound effects
+        if text[-1].isalnum():
+            text += "。" if CJK.search(text) else "."
+        bubbles.append({
+            "text": text,
+            "x": (min(m["x0"] for m in members) + max(m["x1"] for m in members)) / 2,
+            "y0": min(m["y0"] for m in members),
+            "y1": max(m["y1"] for m in members),
+        })
+
+    # Reading order: rows from the top, and across each row in the page's direction.
+    bubbles.sort(key=lambda b: b["y0"])
+    ordered, row = [], []
+    for bubble in bubbles:
+        if row and (bubble["y0"] + bubble["y1"]) / 2 > row[0]["y1"]:
+            ordered += sorted(row, key=lambda b: b["x"], reverse=not left_to_right)
+            row = []
+        row.append(bubble)
+    ordered += sorted(row, key=lambda b: b["x"], reverse=not left_to_right)
+    return "\n".join(b["text"] for b in ordered)
+
+
+def translate(text: str, page_lang: str, lang: str) -> str:
+    """Translate with Google Translate's free endpoint, which needs no key."""
+
+    def code(name: str) -> str:
+        return TRANSLATE_CODES.get(name.split("-")[0].lower(), name.split("-")[0].lower())
+
+    query = urllib.parse.urlencode({"client": "gtx", "sl": code(page_lang), "tl": code(lang), "dt": "t"})
+
+    def ask(part: str) -> str:
+        request = urllib.request.Request(
+            f"https://translate.googleapis.com/translate_a/single?{query}",
+            data=urllib.parse.urlencode({"q": part}).encode(),
+            headers={"User-Agent": "Mozilla/5.0"},
         )
-    message = client.messages.create(
-        model=model,
-        max_tokens=1500,
-        messages=[{
-            "role": "user",
-            "content": [
-                {
-                    "type": "image",
-                    "source": {
-                        "type": "base64",
-                        "media_type": IMAGE_TYPES[image.suffix.lower()],
-                        "data": base64.standard_b64encode(image.read_bytes()).decode(),
-                    },
-                },
-                {"type": "text", "text": prompt},
-            ],
-        }],
-    )
-    return "".join(block.text for block in message.content if block.type == "text").strip()
+        for attempt in range(4):
+            try:
+                with urllib.request.urlopen(request, timeout=30) as response:
+                    return "".join(segment[0] or "" for segment in json.load(response)[0])
+            except Exception as error:
+                if attempt == 3:
+                    sys.exit(f"Translation failed: {error}\nRun the same command again to continue.")
+                time.sleep(3 * (attempt + 1))
+
+    chunks, chunk = [], ""
+    for line in text.split("\n"):
+        if chunk and len(chunk) + len(line) > 3000:
+            chunks.append(chunk)
+            chunk = ""
+        chunk += ("\n" if chunk else "") + line
+    chunks.append(chunk)
+
+    translated = []
+    for chunk in chunks:
+        before, after = chunk.split("\n"), ask(chunk).split("\n")
+        if len(before) == len(after):
+            # The endpoint occasionally hands a line back untranslated; ask again for those.
+            after = [ask(b) if a.strip() == b.strip() else a for b, a in zip(before, after)]
+        translated += after
+    return "\n".join(line.strip() for line in translated).strip()
+
+
+async def speak(text: str, voice: str, rate: str, audio: Path) -> None:
+    """Synthesize speech, retrying because the voice service drops connections now and then."""
+    partial = audio.with_suffix(".part")
+    for attempt in range(4):
+        try:
+            await edge_tts.Communicate(text, voice, rate=rate).save(str(partial))
+            partial.replace(audio)
+            return
+        except Exception as error:
+            partial.unlink(missing_ok=True)
+            if attempt == 3:
+                sys.exit(f"The voice service failed for {audio.name}: {error}\nRun the same command again to continue.")
+            await asyncio.sleep(3 * (attempt + 1))
 
 
 def ffmpeg(*args: str) -> None:
@@ -108,7 +233,7 @@ def ffmpeg(*args: str) -> None:
         sys.exit(f"ffmpeg failed:\n{result.stderr.strip()}")
 
 
-def build_video(pages: list[tuple[Path, Path]], video: Path, size: str, pause: float) -> None:
+def build_video(pages: list[tuple[Path, Path | None]], video: Path, size: str, pause: float, silent: float) -> None:
     """Show each image for as long as its audio lasts, then join the pages into one video."""
     width, height = size.lower().split("x")
     fit = (
@@ -118,13 +243,18 @@ def build_video(pages: list[tuple[Path, Path]], video: Path, size: str, pause: f
     with tempfile.TemporaryDirectory() as tmp:
         parts = []
         for index, (image, audio) in enumerate(pages):
-            seconds = float(subprocess.run(
-                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(audio)],
-                capture_output=True, text=True, check=True,
-            ).stdout) + pause
+            if audio:
+                sound = ["-i", str(audio)]
+                seconds = float(subprocess.run(
+                    ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(audio)],
+                    capture_output=True, text=True, check=True,
+                ).stdout) + pause
+            else:  # page without text: show it in silence
+                sound = ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+                seconds = silent
             part = Path(tmp) / f"{index:05}.mp4"
             ffmpeg(
-                "-loop", "1", "-framerate", "30", "-i", str(image), "-i", str(audio),
+                "-loop", "1", "-framerate", "30", "-i", str(image), *sound,
                 "-vf", fit, "-af", "apad", "-t", f"{seconds:.3f}",
                 "-c:v", "libx264", "-tune", "stillimage", "-c:a", "aac", "-ar", "48000", "-ac", "2",
                 str(part),
@@ -148,8 +278,7 @@ async def run(args) -> None:
         sys.exit(f"Not a folder: {folder}")
     images = find_images(folder)
     if not images:
-        sys.exit(f"No images ({', '.join(IMAGE_TYPES)}) found in {folder}")
-
+        sys.exit(f"No images ({', '.join(sorted(IMAGE_TYPES))}) found in {folder}")
     if not args.no_video and not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
         sys.exit("ffmpeg is required to build the video (or pass --no-video for audio only).")
     if not re.fullmatch(r"\d+x\d+", args.size.lower()):
@@ -158,11 +287,12 @@ async def run(args) -> None:
     out = Path(args.out).expanduser() if args.out else folder / "voiceover"
     out.mkdir(parents=True, exist_ok=True)
     voice = args.voice or await pick_voice(args.lang)
+    page_lang = (args.page_lang or args.lang).split("-")[0].lower()
+    needs_translation = page_lang != args.lang.split("-")[0].lower()
     print(f"{len(images)} images, voice {voice}, output in {out}")
 
-    client = None
-    previous: list[str] = []
-    pages: list[tuple[Path, Path]] = []
+    reader = None
+    pages: list[tuple[Path, Path | None]] = []
     for image in images:
         script_file = out / f"{image.stem}.txt"
         own_script = image.with_suffix(".txt")
@@ -171,50 +301,46 @@ async def run(args) -> None:
         elif script_file.exists() and not args.overwrite:
             text = script_file.read_text(encoding="utf-8").strip()
         else:
-            if client is None:
-                if not os.environ.get("ANTHROPIC_API_KEY"):
-                    sys.exit(
-                        f"{image.name} has no script ({own_script.name}). Set ANTHROPIC_API_KEY "
-                        "to have narration written automatically, or add the script file."
-                    )
-                import anthropic
-
-                client = anthropic.Anthropic()
-            text = describe_image(client, args.model, image, args, previous)
-        if not text:
-            print(f"  {image.name}: empty script, skipped")
-            continue
-        previous.append(text)
-        script_file.write_text(text + "\n", encoding="utf-8")
+            if reader is None:
+                reader = load_reader(page_lang)
+            text = read_page(reader, image, args.left_to_right)
+            if text and needs_translation:
+                text = translate(text, page_lang, args.lang)
+        script_file.write_text(text + "\n" if text else "", encoding="utf-8")
 
         audio = out / f"{image.stem}.mp3"
+        if not text:
+            audio.unlink(missing_ok=True)
+            pages.append((image, None))
+            print(f"  {image.name}: no text found, shown without narration")
+            continue
         pages.append((image, audio))
-        if audio.exists() and not args.overwrite:
+        if audio.exists() and audio.stat().st_size and not args.overwrite:
             print(f"  {image.name}: {audio.name} already exists, kept")
             continue
-        await edge_tts.Communicate(text, voice, rate=args.rate).save(str(audio))
+        await speak(text, voice, args.rate, audio)
         print(f"  {image.name} -> {audio.name}")
 
-    if pages and not args.no_video:
+    if not args.no_video:
         video = out / "video.mp4"
-        build_video(pages, video, args.size, args.pause)
+        build_video(pages, video, args.size, args.pause, args.silent_seconds)
         print(f"Video: {video}")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("folder", nargs="?", help="folder containing the images")
-    parser.add_argument("--lang", default="en", help="language or locale, e.g. en, fr, pt-BR, ja (default: en)")
+    parser.add_argument("--lang", default="en", help="narration language or locale, e.g. en, fr, pt-BR, ja (default: en)")
+    parser.add_argument("--page-lang", help="language printed on the pages, if different from --lang; the text is then translated")
     parser.add_argument("--voice", help="exact voice name, overrides --lang voice choice (see --list-voices)")
     parser.add_argument("--rate", default="+0%", help="speaking speed, e.g. -10%% or +15%% (default: +0%%)")
     parser.add_argument("--out", help="output folder (default: <folder>/voiceover)")
-    parser.add_argument("--prompt", default="", help="extra guidance for the narration, e.g. tone or audience")
-    parser.add_argument("--model", default=DEFAULT_MODEL, help=f"vision model that writes the narration (default: {DEFAULT_MODEL})")
-    parser.add_argument("--left-to-right", action="store_true", help="panels read left to right (default: right to left, as in manga)")
+    parser.add_argument("--left-to-right", action="store_true", help="pages read left to right (default: right to left, as in manga)")
     parser.add_argument("--size", default="1920x1080", help="video size; use 1080x1920 for a vertical video (default: 1920x1080)")
     parser.add_argument("--pause", type=float, default=0.6, help="silence after each page in seconds (default: 0.6)")
+    parser.add_argument("--silent-seconds", type=float, default=3.0, help="how long to show a page that has no text (default: 3)")
     parser.add_argument("--no-video", action="store_true", help="only write the audio files")
-    parser.add_argument("--overwrite", action="store_true", help="regenerate scripts and audio that already exist")
+    parser.add_argument("--overwrite", action="store_true", help="re-read the pages and regenerate audio that already exists")
     parser.add_argument("--list-voices", action="store_true", help="print all available voices and exit")
     asyncio.run(run(parser.parse_args()))
 
