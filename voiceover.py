@@ -428,7 +428,8 @@ async def speak(text: str, voice: str, rate: str, audio: Path, backups: list[str
     """
     error = None
     unspeakable = False
-    for attempt in range(5):
+    # A voice can stop answering for a minute or so; outlast that to keep one voice throughout.
+    for wait in (2, 4, 8, 15, 30, 30, 0):
         try:
             await synthesize(text, voice, rate, audio)
             return voice
@@ -437,7 +438,7 @@ async def speak(text: str, voice: str, rate: str, audio: Path, backups: list[str
             break
         except Exception as problem:
             error = problem
-            await asyncio.sleep(2 * (attempt + 1))
+            await asyncio.sleep(wait)
     for backup in backups:
         for attempt in range(2):
             try:
