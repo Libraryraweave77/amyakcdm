@@ -540,10 +540,21 @@ async def run(args) -> None:
         for v in await edge_tts.list_voices():
             print(f"{v['ShortName']:45} {v['Locale']:10} {v['Gender']}")
         return
-    if not args.folder:
-        sys.exit("Please give the folder that contains your images.")
+    target = Path(args.folder).expanduser() if args.folder else None
+    if args.url or args.saved_page:
+        import download
 
-    folder = Path(args.folder).expanduser()
+        collect = download.from_url if args.url else download.from_saved
+        try:
+            folder = await asyncio.to_thread(
+                collect, args.url or args.saved_page, target, lambda message: print(message, flush=True)
+            )
+        except download.DownloadError as error:
+            sys.exit(str(error))
+    elif target:
+        folder = target
+    else:
+        sys.exit("Please give the folder that contains your images, or a web address with --url.")
     if not folder.is_dir():
         sys.exit(f"Not a folder: {folder}")
     images = find_images(folder)
@@ -639,7 +650,9 @@ async def run(args) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("folder", nargs="?", help="folder containing the images")
+    parser.add_argument("folder", nargs="?", help="folder containing the images (with --url or --saved-page: where to put them)")
+    parser.add_argument("--url", help="web address of a manga; its pages are downloaded first")
+    parser.add_argument("--saved-page", help='a page saved from a browser as "Webpage, complete"; its pictures are collected first')
     parser.add_argument("--lang", default="en", help="narration language or locale, e.g. en, fr, pt-BR, ja (default: en)")
     parser.add_argument("--page-lang", help="language printed on the pages, if different from --lang; the text is then translated")
     parser.add_argument("--voice", help="exact voice name, overrides --lang voice choice (see --list-voices)")

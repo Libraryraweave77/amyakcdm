@@ -3,3 +3,4 @@ rapidocr>=3.10
 onnxruntime>=1.18
 imageio-ffmpeg>=0.5
 pyspellchecker>=0.8
+pillow>=10

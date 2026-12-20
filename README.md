@@ -19,6 +19,22 @@ voice stands in for that page and a note at the end tells you which `.mp3` to
 delete if you want it redone. Pages that still fail are listed; running again
 finishes only those.
 
+## Getting pages from a website
+
+Instead of a folder you can give the web address of a manga. The pages are
+downloaded into `Manga/<name>` in your user folder, numbered `001`, `002`, … and
+then narrated as usual. Both kinds of reader work: all pages on one web page, or
+one page per address (`…?page=2`, `…?page=3`); any page of the manga can be given.
+Small pictures and banners are left out. Running again does not download twice.
+
+Some sites check for a real browser (the Cloudflare "Just a moment…" screen) and
+refuse downloads by a program. For those, open the manga in your browser in the
+view that shows all pages, scroll to the end so every picture loads, press Ctrl+S
+and save as **Webpage, complete**. Then choose the saved `.html` file with
+**Saved web page…** and the pages are collected from it in the same way.
+
+To only download, without narration: `python download.py <address or saved .html> [folder]`.
+
 ## Windows: double-click
 
 1. Install [Python](https://www.python.org/downloads/) 3.10 or newer, ticking
@@ -39,6 +55,8 @@ The window is a front end for `voiceover.py`, which can also be used directly:
 
 ```
 python voiceover.py path/to/pages --lang en
+python voiceover.py --url https://example.com/manga.html --lang en
+python voiceover.py --saved-page "Saved manga.html" --lang ru
 python voiceover.py path/to/pages --lang en --page-lang ja
 python voiceover.py path/to/pages --lang fr --page-lang en --size 1080x1920
 python voiceover.py path/to/pages --voice de-DE-TanjaNeural --rate=-10%

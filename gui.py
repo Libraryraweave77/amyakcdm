@@ -49,7 +49,7 @@ class App(tk.Tk):
         self.direction = tk.StringVar(value="rtl")
         self.shape = tk.StringVar(value=next(iter(SHAPES)))
         self.overwrite = tk.BooleanVar(value=False)
-        self.status = tk.StringVar(value="Choose the folder with your pages, then press Create video.")
+        self.status = tk.StringVar(value="Choose a folder with pages or paste a web address, then press Create video.")
 
         self.build()
         self.protocol("WM_DELETE_WINDOW", self.close)
@@ -62,27 +62,28 @@ class App(tk.Tk):
         form.pack(fill="x")
         form.columnconfigure(1, weight=1)
 
-        ttk.Label(form, text="Image folder").grid(row=0, column=0, sticky="w", **pad)
+        ttk.Label(form, text="Folder or web address").grid(row=0, column=0, sticky="w", **pad)
         ttk.Entry(form, textvariable=self.folder).grid(row=0, column=1, sticky="ew", **pad)
-        ttk.Button(form, text="Browse…", command=self.browse).grid(row=0, column=2, **pad)
+        ttk.Button(form, text="Folder…", command=self.browse).grid(row=0, column=2, **pad)
+        ttk.Button(form, text="Saved web page…", command=self.browse_saved).grid(row=0, column=3, **pad)
 
         ttk.Label(form, text="Narration language").grid(row=1, column=0, sticky="w", **pad)
         lang = ttk.Combobox(form, textvariable=self.lang, values=list(LANGUAGES), state="readonly")
-        lang.grid(row=1, column=1, columnspan=2, sticky="ew", **pad)
+        lang.grid(row=1, column=1, columnspan=3, sticky="ew", **pad)
         lang.bind("<<ComboboxSelected>>", lambda _: self.fill_voices())
 
         ttk.Label(form, text="Language on the pages").grid(row=2, column=0, sticky="w", **pad)
         ttk.Combobox(
             form, textvariable=self.page_lang, values=[SAME, *LANGUAGES], state="readonly"
-        ).grid(row=2, column=1, columnspan=2, sticky="ew", **pad)
+        ).grid(row=2, column=1, columnspan=3, sticky="ew", **pad)
 
         ttk.Label(form, text="Voice").grid(row=3, column=0, sticky="w", **pad)
         self.voice_box = ttk.Combobox(form, textvariable=self.voice, values=[AUTOMATIC], state="readonly")
-        self.voice_box.grid(row=3, column=1, columnspan=2, sticky="ew", **pad)
+        self.voice_box.grid(row=3, column=1, columnspan=3, sticky="ew", **pad)
 
         ttk.Label(form, text="Speaking speed").grid(row=4, column=0, sticky="w", **pad)
         speed = ttk.Frame(form)
-        speed.grid(row=4, column=1, columnspan=2, sticky="ew", **pad)
+        speed.grid(row=4, column=1, columnspan=3, sticky="ew", **pad)
         speed.columnconfigure(0, weight=1)
         ttk.Scale(
             speed, from_=-50, to=50, variable=self.speed,
@@ -95,18 +96,18 @@ class App(tk.Tk):
 
         ttk.Label(form, text="Reading direction").grid(row=5, column=0, sticky="w", **pad)
         direction = ttk.Frame(form)
-        direction.grid(row=5, column=1, columnspan=2, sticky="w", **pad)
+        direction.grid(row=5, column=1, columnspan=3, sticky="w", **pad)
         ttk.Radiobutton(direction, text="Right to left (manga)", variable=self.direction, value="rtl").pack(side="left")
         ttk.Radiobutton(direction, text="Left to right", variable=self.direction, value="ltr").pack(side="left", padx=12)
 
         ttk.Label(form, text="Video shape").grid(row=6, column=0, sticky="w", **pad)
         ttk.Combobox(
             form, textvariable=self.shape, values=list(SHAPES), state="readonly"
-        ).grid(row=6, column=1, columnspan=2, sticky="ew", **pad)
+        ).grid(row=6, column=1, columnspan=3, sticky="ew", **pad)
 
         ttk.Checkbutton(
             form, text="Start over: read every page and record every voice again", variable=self.overwrite
-        ).grid(row=7, column=1, columnspan=2, sticky="w", **pad)
+        ).grid(row=7, column=1, columnspan=3, sticky="w", **pad)
 
         buttons = ttk.Frame(self, padding=(12, 0))
         buttons.pack(fill="x")
@@ -142,6 +143,25 @@ class App(tk.Tk):
         if chosen:
             self.folder.set(chosen)
 
+    def browse_saved(self):
+        chosen = filedialog.askopenfilename(
+            title='Page saved from a browser as "Webpage, complete"',
+            filetypes=[("Saved web page", "*.html *.htm")],
+        )
+        if chosen:
+            self.folder.set(chosen)
+
+    def source(self) -> list[str] | None:
+        """Command-line arguments for what the user entered, or None if it is not usable."""
+        entered = self.folder.get().strip().strip('"')
+        if re.match(r"https?://\S+$", entered):
+            return ["--url", entered]
+        if entered and Path(entered).is_file() and Path(entered).suffix.lower() in (".html", ".htm"):
+            return ["--saved-page", entered]
+        if entered and Path(entered).is_dir():
+            return [entered]
+        return None
+
     def load_voices(self):
         try:
             import edge_tts
@@ -161,7 +181,7 @@ class App(tk.Tk):
 
     def command(self) -> list[str]:
         command = [
-            sys.executable, "-u", str(HERE / "voiceover.py"), self.folder.get().strip(),
+            sys.executable, "-u", str(HERE / "voiceover.py"), *self.source(),
             "--lang", LANGUAGES[self.lang.get()],
             f"--rate={self.speed.get():+d}%",
             "--size", SHAPES[self.shape.get()],
@@ -177,9 +197,12 @@ class App(tk.Tk):
         return command
 
     def start(self):
-        folder = self.folder.get().strip()
-        if not folder or not Path(folder).is_dir():
-            messagebox.showwarning("Manga Voiceover", "Please choose the folder that contains your pages.")
+        if not self.source():
+            messagebox.showwarning(
+                "Manga Voiceover",
+                "Please choose the folder that contains your pages, paste the web address of a manga, "
+                "or choose a web page saved from your browser.",
+            )
             return
         self.video = None
         self.total = 0
@@ -238,6 +261,8 @@ class App(tk.Tk):
             self.total = int(count.group(1))
             self.progress.config(maximum=2 * self.total)
             self.status.set(f"Reading and voicing {self.total} pages…")
+        elif line.startswith("Download"):
+            self.status.set(line)
         elif line.startswith("Video: "):
             self.video = Path(line[len("Video: "):])
         elif line.startswith("  video: "):
