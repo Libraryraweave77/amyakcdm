@@ -41,7 +41,7 @@ OCR_MODELS = {
 TRANSLATE_CODES = {"zh": "zh-CN", "he": "iw", "nb": "no", "fil": "tl"}
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 # The free voice service throttles heavier use, so stay modest.
-VOICES_AT_ONCE = 3
+VOICES_AT_ONCE = 2
 # Still pages need few frames; 10 per second encodes about three times faster than 30.
 VIDEO_FPS = "10"
 
@@ -53,7 +53,7 @@ LOOKALIKES = {
     "A": "АД", "B": "В", "C": "С", "E": "Е", "H": "Н", "K": "К", "M": "М", "O": "О",
     "P": "Р", "T": "Т", "X": "Х", "Y": "У", "Z": "З", "b": "ь",
     "Α": "АД", "Β": "В", "Ε": "Е", "Η": "Н", "Κ": "К", "Μ": "М", "Ο": "О", "Ρ": "Р",
-    "Τ": "Т", "Χ": "Х", "Υ": "У", "Δ": "Д", "γ": "г",
+    "Τ": "Т", "Χ": "Х", "Υ": "У", "Δ": "Д", "Γ": "Г",
     "0": "О", "3": "З", "4": "ЧДА", "6": "Б",
 }
 # Cyrillic letters that comic fonts make the reader mix up.
@@ -189,7 +189,7 @@ class Fixer:
         low = word.lower()
 
         def common(part: str) -> bool:
-            return part in SHORT_WORDS if len(part) < 3 else self.count(part) >= 150
+            return part in SHORT_WORDS if len(part) < 3 else self.count(part) >= 1000
 
         best: list[list[int] | None] = [None] * (len(low) + 1)
         best[0] = []
@@ -420,6 +420,12 @@ async def synthesize(text: str, voice: str, rate: str, audio: Path) -> None:
         partial.unlink(missing_ok=True)
 
 
+def silent_reply(problem: Exception) -> bool:
+    """The service answered but had nothing to say, as opposed to dropping the request."""
+    dropped = getattr(edge_tts.exceptions, "ConnectionClosedBeforeAudio", ())
+    return isinstance(problem, edge_tts.exceptions.NoAudioReceived) and not isinstance(problem, dropped)
+
+
 async def speak(text: str, voice: str, rate: str, audio: Path, backups: list[str]) -> str | None:
     """Voice the text and return the voice used, or None if nothing in it can be spoken.
 
@@ -433,10 +439,10 @@ async def speak(text: str, voice: str, rate: str, audio: Path, backups: list[str
         try:
             await synthesize(text, voice, rate, audio)
             return voice
-        except edge_tts.exceptions.NoAudioReceived:
-            unspeakable = True  # e.g. only symbols, or a script this voice cannot read
-            break
         except Exception as problem:
+            if silent_reply(problem):
+                unspeakable = True  # e.g. only symbols, or a script this voice cannot read
+                break
             error = problem
             await asyncio.sleep(wait)
     for backup in backups:
@@ -444,10 +450,10 @@ async def speak(text: str, voice: str, rate: str, audio: Path, backups: list[str
             try:
                 await synthesize(text, backup, rate, audio)
                 return backup
-            except edge_tts.exceptions.NoAudioReceived:
-                unspeakable = True
-                break
             except Exception as problem:
+                if silent_reply(problem):
+                    unspeakable = True
+                    break
                 error = problem
                 await asyncio.sleep(3)
     if unspeakable:
