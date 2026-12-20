@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Generate a spoken voiceover for every image in a folder, in filename order."""
+"""Narrate every image (manga page) in a folder, in filename order, and build a video."""
 
 import argparse
 import asyncio
 import base64
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import edge_tts
@@ -16,7 +19,6 @@ IMAGE_TYPES = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".webp": "image/webp",
-    ".gif": "image/gif",
 }
 DEFAULT_MODEL = "claude-sonnet-4-5"
 # Languages whose main locale is not simply "<lang>-<LANG>".
@@ -61,23 +63,27 @@ async def pick_voice(lang: str) -> str:
     return matches[0]["ShortName"]
 
 
-def describe_image(client, model: str, image: Path, lang: str, previous: list[str], hint: str) -> str:
-    """Ask a vision model to write the narration for one image."""
+def describe_image(client, model: str, image: Path, args, previous: list[str]) -> str:
+    """Ask a vision model to write the narration for one manga page."""
+    order = "left to right" if args.left_to_right else "right to left"
     prompt = (
-        f"Write the voiceover narration for this image in the language '{lang}'. "
-        "It will be read aloud, so write two to four natural spoken sentences, "
-        "with no headings, lists, markdown or stage directions. Reply with the narration only."
+        f"You are narrating a manga for a video. Write the voiceover for this page in the "
+        f"language '{args.lang}', translating any text on the page. Follow the panels top to "
+        f"bottom and {order}. Tell what happens like a storyteller, weaving in the dialogue and "
+        "saying who speaks when it is clear; skip sound effects unless they matter. It will be "
+        "read aloud by one voice, so write flowing spoken prose with no headings, lists, "
+        "markdown, panel numbers or stage directions. Reply with the narration only."
     )
-    if hint:
-        prompt += f"\nExtra guidance: {hint}"
+    if args.prompt:
+        prompt += f"\nExtra guidance: {args.prompt}"
     if previous:
         prompt += (
-            "\nThis image follows others in a sequence. Continue smoothly from the narration "
-            "so far without repeating it:\n" + "\n".join(previous[-3:])
+            "\nThis page continues the story. Carry on smoothly from the narration so far, "
+            "keeping names consistent and not repeating it:\n" + "\n".join(previous[-3:])
         )
     message = client.messages.create(
         model=model,
-        max_tokens=500,
+        max_tokens=1500,
         messages=[{
             "role": "user",
             "content": [
@@ -96,6 +102,39 @@ def describe_image(client, model: str, image: Path, lang: str, previous: list[st
     return "".join(block.text for block in message.content if block.type == "text").strip()
 
 
+def ffmpeg(*args: str) -> None:
+    result = subprocess.run(["ffmpeg", "-v", "error", "-y", *args], capture_output=True, text=True)
+    if result.returncode:
+        sys.exit(f"ffmpeg failed:\n{result.stderr.strip()}")
+
+
+def build_video(pages: list[tuple[Path, Path]], video: Path, size: str, pause: float) -> None:
+    """Show each image for as long as its audio lasts, then join the pages into one video."""
+    width, height = size.lower().split("x")
+    fit = (
+        f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,format=yuv420p"
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        parts = []
+        for index, (image, audio) in enumerate(pages):
+            seconds = float(subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(audio)],
+                capture_output=True, text=True, check=True,
+            ).stdout) + pause
+            part = Path(tmp) / f"{index:05}.mp4"
+            ffmpeg(
+                "-loop", "1", "-framerate", "30", "-i", str(image), "-i", str(audio),
+                "-vf", fit, "-af", "apad", "-t", f"{seconds:.3f}",
+                "-c:v", "libx264", "-tune", "stillimage", "-c:a", "aac", "-ar", "48000", "-ac", "2",
+                str(part),
+            )
+            parts.append(part)
+        listing = Path(tmp) / "parts.txt"
+        listing.write_text("".join(f"file '{part}'\n" for part in parts))
+        ffmpeg("-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy", "-movflags", "+faststart", str(video))
+
+
 async def run(args) -> None:
     if args.list_voices:
         for v in await edge_tts.list_voices():
@@ -111,6 +150,11 @@ async def run(args) -> None:
     if not images:
         sys.exit(f"No images ({', '.join(IMAGE_TYPES)}) found in {folder}")
 
+    if not args.no_video and not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        sys.exit("ffmpeg is required to build the video (or pass --no-video for audio only).")
+    if not re.fullmatch(r"\d+x\d+", args.size.lower()):
+        sys.exit("--size must look like 1920x1080")
+
     out = Path(args.out).expanduser() if args.out else folder / "voiceover"
     out.mkdir(parents=True, exist_ok=True)
     voice = args.voice or await pick_voice(args.lang)
@@ -118,6 +162,7 @@ async def run(args) -> None:
 
     client = None
     previous: list[str] = []
+    pages: list[tuple[Path, Path]] = []
     for image in images:
         script_file = out / f"{image.stem}.txt"
         own_script = image.with_suffix(".txt")
@@ -135,7 +180,7 @@ async def run(args) -> None:
                 import anthropic
 
                 client = anthropic.Anthropic()
-            text = describe_image(client, args.model, image, args.lang, previous, args.prompt)
+            text = describe_image(client, args.model, image, args, previous)
         if not text:
             print(f"  {image.name}: empty script, skipped")
             continue
@@ -143,11 +188,17 @@ async def run(args) -> None:
         script_file.write_text(text + "\n", encoding="utf-8")
 
         audio = out / f"{image.stem}.mp3"
+        pages.append((image, audio))
         if audio.exists() and not args.overwrite:
             print(f"  {image.name}: {audio.name} already exists, kept")
             continue
         await edge_tts.Communicate(text, voice, rate=args.rate).save(str(audio))
         print(f"  {image.name} -> {audio.name}")
+
+    if pages and not args.no_video:
+        video = out / "video.mp4"
+        build_video(pages, video, args.size, args.pause)
+        print(f"Video: {video}")
 
 
 def main() -> None:
@@ -159,6 +210,10 @@ def main() -> None:
     parser.add_argument("--out", help="output folder (default: <folder>/voiceover)")
     parser.add_argument("--prompt", default="", help="extra guidance for the narration, e.g. tone or audience")
     parser.add_argument("--model", default=DEFAULT_MODEL, help=f"vision model that writes the narration (default: {DEFAULT_MODEL})")
+    parser.add_argument("--left-to-right", action="store_true", help="panels read left to right (default: right to left, as in manga)")
+    parser.add_argument("--size", default="1920x1080", help="video size; use 1080x1920 for a vertical video (default: 1920x1080)")
+    parser.add_argument("--pause", type=float, default=0.6, help="silence after each page in seconds (default: 0.6)")
+    parser.add_argument("--no-video", action="store_true", help="only write the audio files")
     parser.add_argument("--overwrite", action="store_true", help="regenerate scripts and audio that already exist")
     parser.add_argument("--list-voices", action="store_true", help="print all available voices and exit")
     asyncio.run(run(parser.parse_args()))
