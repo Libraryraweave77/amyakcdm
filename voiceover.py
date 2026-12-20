@@ -8,6 +8,7 @@ free Google Translate endpoint when needed, and spoken with Microsoft neural voi
 import argparse
 import asyncio
 import functools
+import itertools
 import json
 import os
 import re
@@ -43,6 +44,28 @@ CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 VOICES_AT_ONCE = 3
 # Still pages need few frames; 10 per second encodes about three times faster than 30.
 VIDEO_FPS = "10"
+
+
+# Languages written in Cyrillic, where capitals are easily misread as Latin look-alikes.
+CYRILLIC_LANGS = {"ru", "uk", "be", "bg", "sr", "mk", "kk", "mn"}
+# What a misread character may really be, most likely first.
+LOOKALIKES = {
+    "A": "АД", "B": "В", "C": "С", "E": "Е", "H": "Н", "K": "К", "M": "М", "O": "О",
+    "P": "Р", "T": "Т", "X": "Х", "Y": "У", "Z": "З", "b": "ь",
+    "Α": "АД", "Β": "В", "Ε": "Е", "Η": "Н", "Κ": "К", "Μ": "М", "Ο": "О", "Ρ": "Р",
+    "Τ": "Т", "Χ": "Х", "Υ": "У", "Δ": "Д",
+    "0": "О", "3": "З", "4": "ЧДА", "6": "Б",
+}
+# Cyrillic letters that comic fonts make the reader mix up.
+CONFUSED = {
+    "ы": "уь", "у": "ы", "ь": "ы", "и": "н", "н": "и", "п": "л", "л": "п",
+    "ш": "щ", "щ": "ш", "з": "э", "э": "з", "а": "д", "д": "а", "е": "ё",
+}
+SHORT_WORDS = {
+    "я", "и", "а", "в", "с", "к", "о", "у", "не", "на", "да", "ты", "он", "мы", "вы", "же",
+    "бы", "по", "за", "до", "из", "от", "ну", "то", "но", "ни", "ли",
+}
+WEB_ADDRESS = re.compile(r"\w\.[^\W\d_]{2,4}$")
 
 
 class Failure(Exception):
@@ -90,18 +113,112 @@ def backup_voices(voices: list[dict], voice: str) -> list[str]:
     return [v["ShortName"] for v in spare[:2]]
 
 
+class Fixer:
+    """Repairs typical misreadings with a word list for the page language, when one exists."""
+
+    def __init__(self, page_lang: str):
+        self.cyrillic = page_lang in CYRILLIC_LANGS
+        self.words = None
+        try:
+            from spellchecker import SpellChecker
+
+            if page_lang in SpellChecker.languages():
+                self.words = SpellChecker(language=page_lang)
+        except Exception:
+            pass  # without the word list only the plain look-alike mapping is done
+
+    def count(self, word: str) -> int:
+        return self.words[word.lower()] if self.words else 0
+
+    def best(self, candidates) -> str | None:
+        known = [c for c in candidates if self.count(c)]
+        return max(known, key=self.count) if known else None
+
+    def line(self, text: str, score: float) -> str:
+        parts = re.split(r"([^\W_]+)", text)
+        return "".join(self.word(part, score) if i % 2 else part for i, part in enumerate(parts))
+
+    def word(self, word: str, score: float) -> str:
+        if self.cyrillic:
+            word = self.lookalikes(word)
+        if not self.words or not word.isalpha() or self.count(word):
+            return word
+        if score < 0.8 and len(word) >= 4:
+            swaps = (
+                word[:i] + (other.upper() if c.isupper() else other) + word[i + 1:]
+                for i, c in enumerate(word) for other in CONFUSED.get(c.lower(), "")
+            )
+            fixed = self.best(swaps)
+            if fixed:
+                return fixed
+        return self.split(word) if len(word) >= 6 else word
+
+    def lookalikes(self, word: str) -> str:
+        """НОМЕР read as Latin HOMEP, ЖИЗНЬЮ as ЖИ3HbЮ, ДА as 44."""
+        choices, changed = [], False
+        for c in word:
+            options = LOOKALIKES.get(c) or LOOKALIKES.get(c.upper(), "").lower()
+            if options:
+                changed = True
+            elif c.isdigit() or c.isascii():
+                return word  # a real number or a real Latin word
+            choices.append(options or c)
+        if not changed:
+            return word
+        if word.isdigit() and word != "44":
+            return word
+        combos = 1
+        for options in choices:
+            combos *= len(options)
+        if combos <= 81:
+            fixed = self.best("".join(combo) for combo in itertools.product(*choices))
+            if fixed:
+                return fixed
+        had_cyrillic = any("\u0400" <= c <= "\u04ff" for c in word)
+        if had_cyrillic or word.isalpha():
+            return "".join(options[0] for options in choices)
+        return word
+
+    def split(self, word: str) -> str:
+        """ПОЭТОМУЯГОТОВА -> ПОЭТОМУ Я ГОТОВА, when it splits into at most four common words."""
+        low = word.lower()
+
+        def common(part: str) -> bool:
+            return part in SHORT_WORDS if len(part) < 3 else self.count(part) >= 150
+
+        best: list[list[int] | None] = [None] * (len(low) + 1)
+        best[0] = []
+        for end in range(1, len(low) + 1):
+            for start in range(end):
+                cuts = best[start]
+                if cuts is None or len(cuts) >= 4 or not common(low[start:end]):
+                    continue
+                if best[end] is None or len(cuts) + 1 < len(best[end]):
+                    best[end] = cuts + [end]
+        cuts = best[len(low)]
+        if not cuts or len(cuts) < 2 or not self.cyrillic:
+            return word
+        return " ".join(word[a:b] for a, b in zip([0] + cuts, cuts))
+
+
 def load_reader(page_lang: str):
     from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
 
+    params = {
+        "Global.log_level": "error",
+        # The upside-down check misfires on short lines and turns them into noise.
+        "Global.use_cls": False,
+        # Large scans are otherwise shrunk until whole bubbles go unnoticed.
+        "Global.max_side_len": 4096,
+    }
     # The default model reads Chinese, Japanese and the Latin-alphabet languages.
-    params = {"Global.log_level": "error"}
     if page_lang in OCR_MODELS:
         params.update({
             "Rec.ocr_version": OCRVersion.PPOCRV5,
             "Rec.model_type": ModelType.MOBILE,
             "Rec.lang_type": LangRec(OCR_MODELS[page_lang]),
         })
-    return RapidOCR(params=params)
+    return RapidOCR(params=params), Fixer(page_lang)
 
 
 def join_lines(lines: list[str]) -> str:
@@ -127,14 +244,18 @@ def sentence_case(text: str) -> str:
 
 def read_page(reader, image: Path, left_to_right: bool) -> str:
     """Read the speech bubbles of one page in reading order."""
-    result = reader(str(image))
+    ocr, fixer = reader
+    result = ocr(str(image))
     if result.boxes is None:
         return ""
     lines = []
     for box, text, score in zip(result.boxes, result.txts, result.scores):
         text = text.strip()
-        if score < 0.6 or not text:
+        if score < 0.5 or not text:
             continue
+        if WEB_ADDRESS.search(text) or text.rstrip(".…!? ").endswith("*"):
+            continue  # site watermarks, and sound effects marked with an asterisk
+        text = fixer.line(text, score)
         xs, ys = [p[0] for p in box], [p[1] for p in box]
         x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
         lines.append({"x0": x0, "y0": y0, "x1": x1, "y1": y1, "text": text,
@@ -166,8 +287,8 @@ def read_page(reader, image: Path, left_to_right: bool) -> str:
         else:
             members.sort(key=lambda m: m["y0"])
         text = sentence_case(join_lines([m["text"] for m in members]))
-        if sum(c.isalnum() for c in text) < 2:
-            continue  # stray marks and most sound effects
+        if sum(c.isalnum() for c in text) < 2 or not any(c.isalpha() for c in text):
+            continue  # stray marks, most sound effects, numbers on signs and plates
         if text[-1].isalnum():
             text += "。" if CJK.search(text) else "."
         bubbles.append({
