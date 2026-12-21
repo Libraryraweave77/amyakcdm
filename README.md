@@ -77,6 +77,25 @@ handled. The order is worked out from bubble positions, not panel borders, so an
 unusual layout can come out in the wrong order. Pages without text are shown in
 silence for a few seconds (`--silent-seconds`).
 
+## Auto-correction
+
+The text the reader returns is corrected before it is spoken:
+
+- look-alike letters and digits inside a word are put right (`HOMEP` → `НОМЕР`,
+  `npabda` → `правда`, `ХОРОШ0` → `ХОРОШО`);
+- a word the reader was unsure of is spell-checked against a dictionary: one wrong,
+  missing or doubled letter, or two wrong letters in a long word (`ФОВОРЯ` → `ГОВОРЯ`);
+- words torn in two are joined and words glued together are split;
+- translator and site credit lines are left out.
+
+Russian uses a full word-form dictionary and is corrected best; English, Spanish,
+French, German, Italian, Portuguese and a few others use a smaller word list. A word
+is only changed when the result is a real word, so a word that was read wrongly into
+another real word, or not read at all, cannot be repaired this way.
+
+Names and unusual words can be "corrected" by mistake. To protect them, create
+`my_words.txt` next to the program with one word per line; those are never changed.
+
 To correct a page, edit `voiceover/<name>.txt`, delete its `.mp3`, and run the same
 command again; only that page is re-voiced and the video is rebuilt. You can also
 write the narration yourself in `<name>.txt` next to the image (e.g. `1.txt` for

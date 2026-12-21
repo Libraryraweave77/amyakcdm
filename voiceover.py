@@ -66,6 +66,22 @@ SHORT_WORDS = {
     "бы", "по", "за", "до", "из", "от", "ну", "то", "но", "ни", "ли",
 }
 WEB_ADDRESS = re.compile(r"\w\.[^\W\d_]{2,4}$")
+# Lowercase Latin letters that stand in for Cyrillic ones in mixed-case lettering.
+LOWER_LOOKALIKES = {"n": "п", "u": "и", "d": "д", "r": "г", "g": "д", "w": "ш", "b": "ьв"}
+# Translator and site credit lines, which are not part of the story.
+CREDIT = re.compile(r"^(специально\s+[дл][лн]я|перев[оё]д\w*\s*[:—-]|translated by|scanlat\w* by|читайте на|read (it )?(at|on) )", re.I)
+# Manga words that are right although no dictionary has them; my_words.txt adds your own.
+KEEP_WORDS = set(
+    "сэмпай семпай сэнсэй сенсей сэнсей кохай кун тян чан сан сама доно бенто онии аниме манга "
+    "ня кавай бака итадакимас угх хмпф кхм эмм ммм хех хаха ахах "
+    "senpai sempai sensei kohai kun chan san sama dono bento onii baka kawaii nya hmph ugh hmm".split()
+)
+# Pairs of letters that look alike in comic lettering; other corrections must lead to a common word.
+SIMILAR = set()
+for _pair in "ао ое ес со оэ ою эз зв вб бд бь ьы ыи ий йя ип пн ни нк кх жх шщ ил лп дл гт гп гф цч ая мл ъь её".split():
+    SIMILAR.update({_pair, _pair[::-1]})
+COMMON = 500  # how often a word must occur in the frequency list to count as common
+INTERJECTIONS = {"ого", "ага", "угу", "эй", "ой", "ах", "ох", "ух", "эх", "хм", "ну"}
 
 
 class Failure(Exception):
@@ -119,47 +135,143 @@ class Fixer:
     def __init__(self, page_lang: str):
         self.cyrillic = page_lang in CYRILLIC_LANGS
         self.words = None
+        self.alphabet = ""
+        self.fixes: dict[tuple[str, bool], str | None] = {}
+        self.morph = None
+        self.own = set(KEEP_WORDS)
+        own_file = Path(__file__).with_name("my_words.txt")
+        if own_file.exists():
+            self.own.update(own_file.read_text(encoding="utf-8-sig").lower().split())
+        if page_lang == "ru":
+            try:
+                import pymorphy3
+
+                self.morph = pymorphy3.MorphAnalyzer()  # knows every form of a Russian word
+            except Exception:
+                pass
         try:
             from spellchecker import SpellChecker
 
             if page_lang in SpellChecker.languages():
                 self.words = SpellChecker(language=page_lang)
+                letters = {c for c in self.words.word_frequency.letters if c.isalpha() and c.islower()}
+                if self.cyrillic:
+                    letters = {c for c in letters if "\u0400" <= c <= "\u04ff"}
+                self.alphabet = "".join(sorted(letters))
         except Exception:
             pass  # without the word list only the plain look-alike mapping is done
 
     def count(self, word: str) -> int:
         return self.words[word.lower()] if self.words else 0
 
-    def best(self, candidates) -> str | None:
-        known = [c for c in candidates if self.count(c)]
-        return max(known, key=self.count) if known else None
+    def known(self, word: str) -> bool:
+        low = word.lower()
+        if low in self.own or self.count(low):
+            return True
+        return bool(self.morph and self.morph.word_is_known(low))
+
+    def best(self, candidates, minimum: int = 1) -> str | None:
+        known = {c for c in candidates if self.count(c) >= minimum}
+        return max(known, key=lambda c: (self.count(c), c)) if known else None
 
     def line(self, text: str, score: float) -> str:
+        """Auto-correct one recognised line; score is how sure the reader was of it."""
         parts = re.split(r"([^\W_]+)", text)
-        return "".join(self.word(part, score) if i % 2 else part for i, part in enumerate(parts))
+        for i in range(1, len(parts), 2):
+            parts[i] = self.letters(parts[i])
+        if not self.words:
+            return "".join(parts)
+        # A word torn in two: СЛЬ ШАЛА.
+        i = 1
+        while i + 2 < len(parts):
+            first, second = parts[i], parts[i + 2]
+            if parts[i + 1] == " " and first.isalpha() and second.isalpha() \
+                    and not (self.known(first) and self.known(second)):
+                whole = first + second
+                if not self.known(whole):
+                    whole = self.swap(whole) if score < 0.9 else None
+                if whole:
+                    parts[i:i + 3] = [whole]
+                    continue
+            i += 2
+        for i in range(1, len(parts), 2):
+            parts[i] = self.repair(parts[i], score)
+        return "".join(parts)
 
-    def word(self, word: str, score: float) -> str:
+    def letters(self, word: str) -> str:
         if self.cyrillic:
             word = self.lookalikes(word)
-        if not self.words or not word.isalpha() or self.count(word):
+        # A capital in the middle of a lowercase word: слоВо.
+        if any(c.islower() for c in word) and any(c.isupper() for c in word[1:]):
+            word = word[0] + word[1:].lower()
+        return word
+
+    def repair(self, word: str, score: float) -> str:
+        if not word.isalpha() or self.known(word):
             return word
-        if score < 0.9 and len(word) >= 2:
-            swaps = (
-                word[:i] + (other.upper() if c.isupper() else other) + word[i + 1:]
-                for i, c in enumerate(word) for other in CONFUSED.get(c.lower(), "")
-            )
-            fixed = self.best(swaps)
-            if fixed:
-                return fixed
-        return self.split(word) if len(word) >= 6 else word
+        fixed = self.swap(word) if score < 0.9 and len(word) >= 2 else None
+        if fixed:
+            return fixed
+        if len(word) >= 5:
+            pieces = self.split(word)
+            if pieces != word:
+                return pieces
+        return self.spell(word, score)
+
+    def swap(self, word: str) -> str | None:
+        """Letters this kind of lettering makes the reader mix up: БЫРГЕР."""
+        return self.best(
+            word[:i] + (other.upper() if c.isupper() else other) + word[i + 1:]
+            for i, c in enumerate(word) for other in CONFUSED.get(c.lower(), "")
+        )
+
+    def spell(self, word: str, score: float) -> str:
+        """Spell-check a word the reader was unsure of: one wrong, missing or doubled letter, or two wrong in a long word."""
+        low = word.lower()
+        if len(low) < 5 or score >= 0.95:
+            return word
+        deep = len(low) >= 8 and score < 0.85
+        if (low, deep) not in self.fixes:
+            def substitutions(text):
+                return (text[:i] + c + text[i + 1:] for i in range(len(text)) for c in self.alphabet if c != text[i])
+
+            insertions = (low[:i] + c + low[i:] for i in range(len(low) + 1) for c in self.alphabet)
+            doubled = (low[:i] + low[i + 1:] for i in range(1, len(low)) if low[i] == low[i - 1])
+            fixed = self.likeliest(low, itertools.chain(substitutions(low), insertions, doubled))
+            if not fixed and deep:
+                fixed = self.likeliest(low, (two for one in substitutions(low) for two in substitutions(one)))
+            self.fixes[(low, deep)] = fixed
+        fixed = self.fixes[(low, deep)]
+        if not fixed:
+            return word
+        return fixed.upper() if word.isupper() else fixed.capitalize() if word[0].isupper() else fixed
+
+    def likeliest(self, word: str, candidates) -> str | None:
+        """The most common real word among the candidates that is a believable misreading of the word."""
+        if self.morph:
+            real = {c for c in candidates if self.morph.word_is_known(c)}
+        else:
+            real = {c for c in candidates if self.count(c)}
+
+        def believable(candidate: str) -> bool:
+            if self.count(candidate) >= COMMON or len(candidate) < len(word):
+                return True
+            return len(candidate) == len(word) and all(a == b or a + b in SIMILAR for a, b in zip(word, candidate))
+
+        real = {c for c in real if believable(c)}
+        counted = {c for c in real if self.count(c)}
+        if counted:
+            return max(counted, key=lambda c: (self.count(c), c))
+        return real.pop() if len(real) == 1 else None
 
     def lookalikes(self, word: str) -> str:
         """НОМЕР read as Latin HOMEP, ЖИЗНЬЮ as ЖИ3HbЮ, ДА as 44."""
-        choices, changed = [], False
+        choices, changed, loose = [], False, False
         for c in word:
-            options = LOOKALIKES.get(c) or LOOKALIKES.get(c.upper(), "").lower()
+            options = LOWER_LOOKALIKES.get(c) or LOOKALIKES.get(c) or LOOKALIKES.get(c.upper(), "").lower()
             if options:
                 changed = True
+                loose = loose or c in LOWER_LOOKALIKES
             elif c.isdigit() or c.isascii():
                 return word  # a real number or a real Latin word
             choices.append(options or c)
@@ -174,13 +286,13 @@ class Fixer:
             fixed = self.best("".join(combo) for combo in itertools.product(*choices))
             if fixed:
                 return fixed
+        had_cyrillic = any("\u0400" <= c <= "\u04ff" for c in word)
         # A stray look-alike squeezed into a word: СЮOДА.
         extra = [i for i, c in enumerate(word) if c in LOOKALIKES or c.upper() in LOOKALIKES]
         fixed = self.best("".join(o[0] for j, o in enumerate(choices) if j != i) for i in extra)
-        if fixed and len(word) >= 4:
+        if fixed and len(word) >= 4 and had_cyrillic:
             return fixed
-        had_cyrillic = any("\u0400" <= c <= "\u04ff" for c in word)
-        if had_cyrillic or word.isalpha():
+        if had_cyrillic or (word.isalpha() and not loose):
             return "".join(options[0] for options in choices)
         return word
 
@@ -189,6 +301,8 @@ class Fixer:
         low = word.lower()
 
         def common(part: str) -> bool:
+            if part in INTERJECTIONS:
+                return True
             return part in SHORT_WORDS if len(part) < 3 else self.count(part) >= 1000
 
         best: list[list[int] | None] = [None] * (len(low) + 1)
@@ -241,7 +355,7 @@ def join_lines(lines: list[str]) -> str:
 def sentence_case(text: str) -> str:
     """Manga lettering is all capitals, which voices tend to shout or spell out."""
     letters = [c for c in text if c.isalpha()]
-    if not letters or sum(c.isupper() for c in letters) < 0.8 * len(letters):
+    if not letters or sum(c.isupper() for c in letters) < 0.5 * len(letters):
         return text
     text = re.sub(r"(^|[.!?…]\s+)(\w)", lambda m: m.group(1) + m.group(2).upper(), text.lower())
     return re.sub(r"\bi\b", "I", text)
@@ -258,7 +372,7 @@ def read_page(reader, image: Path, left_to_right: bool) -> str:
         text = text.strip()
         if score < 0.5 or not text:
             continue
-        if WEB_ADDRESS.search(text) or text.rstrip(".…!? ").endswith("*"):
+        if WEB_ADDRESS.search(text) or CREDIT.search(text) or text.rstrip(".…!? ").endswith("*"):
             continue  # site watermarks, and sound effects marked with an asterisk
         text = fixer.line(text, score)
         xs, ys = [p[0] for p in box], [p[1] for p in box]
